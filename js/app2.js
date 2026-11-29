@@ -224,6 +224,7 @@ async function viewExplain(ac){
     <div style="display:flex;justify-content:space-between;font-size:11px;font-variant-numeric:tabular-nums" class="muted"><span id="xNow">0:00</span><span id="xAB"></span></div>
     <div class="row"><button class="icon" id="xBack" aria-label="倒退 10 秒">−10</button><button class="icon big" id="xPlay" aria-label="播放">${ICON.play}</button><button class="icon" id="xFwd" aria-label="快轉 10 秒">+10</button>
     <select id="xRate" aria-label="速度" style="height:38px;border:1px solid var(--line);border-radius:999px;background:var(--paper);font-size:13px;padding:0 8px"><option value="0.9">0.9×</option><option value="1" selected>1.0×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select>
+    <button class="icon" id="xLoop" aria-pressed="${!!settings.exLoop}" aria-label="循環播放講解" title="循環播放／播一次">${settings.exLoop?ICON.rep:ICON.rep1}</button>
     <button class="icon" id="xAb" aria-label="A-B 段落重複" aria-pressed="false">A‑B</button></div>
     <button class="ghost" id="xBm" style="border-style:dashed;border-radius:12px;display:flex;justify-content:center;gap:6px;font-weight:700;color:var(--dark)">${ICON.bm}在這裡加書籤</button>
   </div>
@@ -249,6 +250,8 @@ async function viewExplain(ac){
   $("#xBack").onclick=()=>{ex.currentTime=Math.max(0,ex.currentTime-10)};
   $("#xFwd").onclick=()=>{ex.currentTime=Math.min(dur()||1e9,ex.currentTime+10)};
   $("#xRate").onchange=()=>{ex.playbackRate=+$("#xRate").value};
+  ex.loop=!!settings.exLoop;
+  $("#xLoop").onclick=()=>{settings.exLoop=!settings.exLoop;saveSettings();ex.loop=settings.exLoop;const b=$("#xLoop");b.setAttribute("aria-pressed",settings.exLoop);b.innerHTML=settings.exLoop?ICON.rep:ICON.rep1;toast(settings.exLoop?"講解循環播放":"講解播一次就停")};
   $("#xAb").onclick=()=>{if(A==null){A=ex.currentTime}else if(B==null){B=ex.currentTime>A?ex.currentTime:null;if(B==null)A=null}else{A=B=null}$("#xAb").setAttribute("aria-pressed",A!=null);paint()};
   $("#xTrk").onclick=e=>{const r=e.currentTarget.getBoundingClientRect();if(dur())ex.currentTime=(e.clientX-r.left)/r.width*dur()};
   $("#xBm").onclick=()=>{p.bm.push({t:ex.currentTime,note:""});saveProg();renderBm();const i=p.bm.findIndex(b=>Math.abs(b.t-ex.currentTime)<.01);const inp=$(`[data-note="${i}"]`);if(inp)inp.focus()};

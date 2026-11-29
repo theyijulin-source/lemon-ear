@@ -280,7 +280,7 @@ function viewAddMag(){
   V().innerHTML=`<div class="wrap" style="max-width:640px">${addHeader("mag")}
    <section class="step"><h2><b>1</b>掃 QR code</h2>
     <div class="box qrbox"><div class="ic">${ICON.qr}</div><div style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0"><b id="qSt" style="font-size:14px">還沒有音檔</b><span class="small muted" id="qSub">掃雜誌上的 QR code，或貼上網址</span></div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="qCam">掃描 QR</button><button class="ghost" id="qPic">從相片讀</button><button class="ghost" id="qFile">選手機裡的音檔</button><button class="ghost" id="qDrv">從 Google Drive 選</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="qCam">掃描 QR</button><button class="ghost" id="qPic">從相片讀</button><button class="ghost" id="qFile">選手機裡的音檔</button><button class="ghost fd" id="qDrv">從 Google Drive 選</button></div>
     <div class="box" id="drvBox" hidden style="padding:12px;display:flex;flex-direction:column;gap:8px"><div class="small muted" id="drvPath"></div><div class="list" id="drvList" style="max-height:300px;overflow:auto"></div></div>
     <label class="field">或貼上 QR 網址<input type="url" id="qUrl" placeholder="https://…" autocapitalize="off" autocomplete="off"></label>
    </section>
@@ -434,7 +434,7 @@ function viewSettings(){
     <label class="field">中繼站網址<input type="url" id="sRelay" value="${esc(settings.relay||"")}" placeholder="https://lemon-ear-relay.你的名稱.workers.dev" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sRel">儲存並測試</button><span class="small" id="sRelMsg"></span></div>
    </div></details>
-   <details class="box fold"><summary><b>Google Drive 音檔</b><span class="small ${settings.driveKey&&settings.driveFolder?"okc":"muted"}">${settings.driveKey&&settings.driveFolder?"已設定":"未設定"}</span></summary>
+   <details class="box fold fd"><summary><b>Google Drive 音檔</b><span class="small ${settings.driveKey&&settings.driveFolder?"okc":"muted"}">${settings.driveKey&&settings.driveFolder?"已設定":"未設定"}</span></summary>
    <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:10px">
     <span class="small muted">書本音檔放在自己的 Google Drive，資料夾設成「知道連結的任何人可檢視」，再填入你申請的 API 金鑰。金鑰只存在這台裝置。</span>
     <label class="field">API 金鑰<input type="text" id="sKey" value="${esc(settings.driveKey||"")}" placeholder="AIza…" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
@@ -444,7 +444,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.13${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.14${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});
@@ -477,6 +477,20 @@ if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catc
 if("speechSynthesis" in window)speechSynthesis.getVoices();
 {const b=document.getElementById("brandM");if(b)b.innerHTML=mascot(30)}
 render();
+/* first visit: a short how-to */
+if(!settings.welcomed&&!lessons.length)setTimeout(()=>{
+  const ov=document.createElement("div");ov.className="modal";ov.setAttribute("role","dialog");ov.setAttribute("aria-modal","true");ov.setAttribute("aria-labelledby","wT");
+  ov.innerHTML=`<div class="sheet"><div style="display:flex;align-items:center;gap:10px">${mascot(44,"hi")}<b id="wT" style="font-size:19px">歡迎來到 Lemon Ear</b></div>
+   <div style="display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.6">
+    <div><b>新增課程</b><br>按「＋ 新增課程」，掃雜誌上的 QR code 或貼上網址，App 會找到原音。再貼上課文，就會自動對好每一句的時間。</div>
+    <div><b>常春藤</b><br>第一次貼常春藤的網址時，會請你填一次自己的中繼站網址，之後音檔、課文和單字都會自動抓。</div>
+    <div><b>設定</b><br>可以換介面顏色、匯入課程檔、備份與還原。課程只存在這台裝置，記得偶爾到設定按「備份」。</div>
+   </div>
+   <div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" id="wOk">知道了</button><button class="btn" id="wAdd">新增第一課</button></div></div>`;
+  document.body.appendChild(ov);
+  const done=h=>{settings.welcomed=true;saveSettings();ov.remove();if(h)go(h)};
+  ov.querySelector("#wOk").onclick=()=>done();ov.querySelector("#wAdd").onclick=()=>done("#/add");ov.onclick=e=>{if(e.target===ov)done()};
+},400);
 if("serviceWorker" in navigator&&location.protocol==="https:"){
   const hadSW=!!navigator.serviceWorker.controller;let reloaded=false;
   navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadSW&&!reloaded){reloaded=true;location.reload()}});

@@ -4,8 +4,8 @@
 const BETA=/\/beta\//.test(location.pathname);
 const PFX=BETA?"elb.":"el.";
 /* Features that aren't finished stay hidden */
-const FEAT={cards:false};
-document.documentElement.classList.toggle("f-cards",FEAT.cards);document.documentElement.classList.toggle("beta",BETA);
+const FEAT={cards:false,drive:BETA};
+document.documentElement.classList.toggle("f-cards",FEAT.cards);document.documentElement.classList.toggle("f-drive",FEAT.drive);document.documentElement.classList.toggle("beta",BETA);
 const DB={
   get(k,d){try{const v=localStorage.getItem(PFX+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(PFX+k,JSON.stringify(v));return true}catch(e){toast("儲存空間滿了，請先備份再刪掉一些課程");return false}}

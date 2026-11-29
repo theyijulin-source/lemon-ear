@@ -155,7 +155,7 @@ async function analyzeTiming(src,sents,onStep){
         for(let j2=j+1;j2<M;j2++){const act=G[j2].a-st;if(act<0.3)continue;if(act>d*slack+1.5)break;
           const z=(act-d)/sd;const c=base+z*z-0.9*Math.log(1+G[j2].len*4);
           if(c<dp[k+1][j2]){dp[k+1][j2]=c;bk[k+1][j2]=j}}}}
-    let end=-1,bc=Infinity;for(let j=0;j<M;j++){const c=dp[N][j]+Math.max(0,dur-G[j].a-2)*1;if(c<bc){bc=c;end=j}}
+    let end=-1,bc=Infinity;for(let j=0;j<M;j++){const c=dp[N][j]+(dur-G[j].a)/dur*0.5;if(c<bc){bc=c;end=j}}
     if(end>=0&&(!best||bc<best.cost))best={cost:bc,end,bk,rate};
   }}
   if(!best)throw new Error("align");

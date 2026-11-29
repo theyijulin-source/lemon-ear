@@ -96,6 +96,7 @@ function parseWordLines(text,tag){
   const balance=s=>(s.match(/[（(]/g)||[]).length-(s.match(/[）)]/g)||[]).length;
   for(let l of dec(text).split(/\n+/)){
     l=l.replace(/ /g," ").trim();if(!l)continue;
+    if(sectOf(l))continue; // a section title, not a word
     // strip list numbers like "1." "12、" and OCR'd "n." / "I1." in front of a word
     l=l.replace(/^(?:\d{1,3}|[nlI]{1,2}|[nlI]?\d)\s*[.．、)）]\s*(?=[A-Za-z])/,"");
     // an English sentence under a word is that word's example; a Chinese line right after it is the example's translation
@@ -255,14 +256,18 @@ async function analyzeSC(src,sents,wb,more,onStep){
   return {timed:out,tooLong:span>0&&syl/span>4.3};
 }
 /* one paste for the whole page: article first, then sections the magazine labels */
-const SECT=[["wb",/^word\s*bank$/i],["review",/^word\s*bank\s*(boost|review)$/i],["more",/^more\s*info(rmation)?$/i],["phr",/^focus\s*on\s*phrases?$/i],["tip",/^usage\s*tips?$/i],["key",/^key\s*points?$/i],["talk",/^talk\s*about\s*it$/i],["skip",/^(test\s*yourself|think\s*like\s*a\s*detective)$/i]];
-function splitPage(text){
-  const o={article:[],wb:[],review:[],more:[],phr:[],tip:[],key:[],talk:[],skip:[]};let cur="article";
-  for(const line of String(text||"").replace(/\r/g,"").split("\n")){const h=line.trim().replace(/[:：]$/,"");const m=SECT.find(([,re])=>re.test(h));
-    if(m){cur=m[0];continue}o[cur].push(line)}
+/* one paste for the whole page: article first, then sections the magazine labels (headings are matched loosely, OCR often bends them) */
+function sectOf(line){const t=String(line||"").trim();if(!t||t.length>32||/[㐀-鿿]/.test(t))return null;const k=t.toLowerCase().replace(/[^a-z]/g,"");
+  if(/^wordbank(boost|review)/.test(k))return "review";if(k==="wordbank")return "wb";if(/^moreinf/.test(k))return "more";if(/^focusonphrase/.test(k))return "phr";
+  if(/^usagetips?$/.test(k))return "tip";if(/^keypoints?$/.test(k))return "key";if(k==="talkaboutit")return "talk";if(k==="testyourself"||k==="thinklikeadetective")return "skip";return null}
+function splitPage(text,first="article"){
+  const o={article:[],wb:[],review:[],more:[],phr:[],tip:[],key:[],talk:[],skip:[]};let cur=first;
+  for(const line of String(text||"").replace(/\r/g,"").split("\n")){const m=sectOf(line);if(m){cur=m;continue}o[cur].push(line)}
   const j=k=>o[k].join("\n").trim();
   return {article:j("article"),wb:j("wb"),review:j("review"),more:j("more"),phr:j("phr"),tip:j("tip"),key:j("key"),talk:j("talk")};
 }
+/* the main box plus the optional Word Bank box (which may hold several sections too) */
+function readPage(){const a=splitPage($("#fText")?.value),b=splitPage($("#fWb")?.value||"","wb");const o={};for(const k in a)o[k]=k==="article"?a[k]:[a[k],b[k]].filter(Boolean).join("\n");return o}
 function estimateTiming(sents,dur){
   const chars=sents.map(s=>s.t.length);const total=chars.reduce((a,b)=>a+b,0);
   let speak=total/13.5+sents.length*0.6;const start=1;const avail=Math.max(10,(dur||speak+2)-start-1);const k=Math.min(1,avail/speak);
@@ -400,7 +405,9 @@ function viewAddMag(){
     <span class="small okc" id="fCount"></span>
     <span class="small okc" id="wbAuto" hidden></span>
     <button class="ghost" id="wbTog" style="border-style:dashed;border-radius:12px;text-align:left;color:var(--dark)">＋ 貼上 Word Bank（選填）</button>
-    <div id="wbBox" hidden style="display:flex;flex-direction:column;gap:8px"><label class="field">Word Bank：一行一個字，後面接詞性和中文；例句放在下一行，例句中文可以再放下一行。<textarea class="in" id="fWb" rows="6" placeholder="author (n.) 作家，作者&#10;I really enjoy reading that author's books.&#10;fantasy (n.) 幻想"></textarea></label>
+    <div id="wbBox" hidden style="display:flex;flex-direction:column;gap:8px"><label class="field" for="fWb">Word Bank 和單字區</label>
+     <div class="small muted" style="line-height:1.6">・Word Bank：一行一個字，後面接詞性、音標和中文；下一行放例句。<br>・也可以接著貼 Word Bank Boost、More Information、Focus on Phrases，沒有例句也可以。每一區的標題自己一行，標題不會被當成單字；沒有的區塊不用貼。<br>・Word Bank 的單字和例句、More Information 的單字，會自動對到原音，點了就聽得到（要勾下面的選項）。</div>
+     <textarea class="in" id="fWb" rows="9" placeholder="engross (v) [ɛnˈgros] 使全神貫注&#10;My brother was engrossed in a comic book when I walked into his room.&#10;disbelief (n) [ˌdɪsbɪˈlif] 不相信，懷疑&#10;Frank stared at his mother in disbelief when she said they were moving.&#10;&#10;More Information&#10;fluster (v) [ˈflʌstɚ] 使慌亂&#10;&#10;Focus on Phrases&#10;lay eyes on 第一次看見&#10;carry out 進行；實行"></textarea>
      <label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="fWbAudio" checked style="margin-top:3px"><span>原音在課文後面會唸這些單字和例句（空中英語教室是這樣），幫我對好單字和例句的原音</span></label></div>
    </section>
    <button class="btn block" id="fGo" style="margin-top:18px">建立課程</button>
@@ -470,18 +477,19 @@ function viewAddMag(){
     drvStack.length=0;drvOpen(id,"我的音檔")};
   $("#fIssue").onchange=()=>{if(st.link&&st.link.id&&!isIvy(st.link.host))resolve()};
   $("#fCat").onchange=()=>{if($("#fCat").value==="__new"){const n=(prompt("新分類的名稱（例如：大家說英語）")||"").trim();if(n){if(!settings.categories.includes(n)){settings.categories.push(n);saveSettings()}const o=document.createElement("option");o.textContent=n;$("#fCat").insertBefore(o,$("#fCat").lastElementChild);$("#fCat").value=n}else $("#fCat").selectedIndex=0}};
-  $("#fText").oninput=()=>{const pg=splitPage($("#fText").value);const n=splitSentences(pg.article).length;const w=parseWordLines(pg.wb,"Word Bank").length,m=parseWordLines(pg.more,"More").length,ph=parseWordLines(pg.phr,"Phrase").length;
+  $("#fText").oninput=()=>{const pg=readPage();const n=splitSentences(pg.article).length;const w=parseWordLines(pg.wb,"Word Bank").length,m=parseWordLines(pg.more,"More").length,ph=parseWordLines(pg.phr,"Phrase").length;
     $("#fCount").textContent=n?`已切成 ${n} 句${w?`・Word Bank ${w} 個`:""}${m?`・More Information ${m} 個`:""}${ph?`・片語 ${ph} 個`:""}`:""};
   $("#wbTog").onclick=()=>{$("#wbBox").hidden=false;$("#wbTog").hidden=true;$("#fWb").focus()};
+  $("#fWb").oninput=()=>$("#fText").oninput();
   $("#fGo").onclick=async()=>{
-    const pg=splitPage($("#fText").value);const sents=splitSentences(pg.article);const title=$("#fTitle").value.trim();
+    const pg=readPage();const sents=splitSentences(pg.article);const title=$("#fTitle").value.trim();
     if(!st.audio){toast("先掃 QR code 或選音檔");return}if(!sents.length){toast("先貼上課文");return}if(!title){toast("請填標題");$("#fTitle").focus();return}
     const btn=$("#fGo");btn.disabled=true;const msg=t=>{$("#fMsg").innerHTML=`<span class="anal">${mascot(44,"listen")}<span>${esc(t)}</span></span>`};
     const id="l-"+uid();let audio=st.audio;
     if(st.local){await IDB.put(id,st.local);audio="idb:"+id}
     else if(st.gid&&st.audio===driveUrl(st.gid))audio="gdrive:"+st.gid;
     let timed,timing="auto",tooLong=false;
-    const wbW=[...parseWordLines(pg.wb,"Word Bank"),...parseWordLines($("#fWb")?.value||"","Word Bank")];
+    const wbW=parseWordLines(pg.wb,"Word Bank");
     const moreW=parseWordLines(pg.more,"More"),otherW=[...parseWordLines(pg.review,"Review"),...parseWordLines(pg.phr,"Phrase")];
     const ivy=!!(st.link&&isIvy(st.link.host));
     const readWb=!ivy&&$("#fWbAudio")?.checked!==false;
@@ -568,7 +576,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.20${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.21${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});

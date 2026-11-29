@@ -149,6 +149,12 @@ function parseLink(text){
   if(!id||!seg)return {page:text,host:u.hostname};
   return {page:text,origin:u.origin,host:u.hostname,seg,id};
 }
+function isIvy(h){return /(^|\.)ivy\.com\.tw$/i.test(h||"")}
+function relayBase(){return (settings.relay||"").trim().replace(/\/+$/,"")}
+function relayAudio(u){return /^https:\/\/media\.ivy(fly)?\.com\.tw\//i.test(u||"")&&relayBase()?`${relayBase()}/audio?url=${encodeURIComponent(u)}`:u}
+async function relayPage(page){const r=await fetch(`${relayBase()}/page?url=${encodeURIComponent(page)}`);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j}
+function ivyMeta(audio){const m=(audio||"").match(/Analytical(\d{3})(\d{2})/),f=(audio||"").match(/\/I-(\d\d)(\d\d)-/);if(!m)return {};
+  const y=1911+ +m[1],mm=m[2];const o={issue:`${y}-${mm}`};if(f&&f[2]!=="00")o.date=`${y}-${f[1]}-${f[2]}`;return o}
 function probe(src,ms=12000){return new Promise(res=>{const a=new Audio();let done=false;const fin=v=>{if(done)return;done=true;a.removeAttribute("src");try{a.load()}catch(e){}res(v)};a.preload="metadata";a.onloadedmetadata=()=>fin(a.duration||0);a.onerror=()=>fin(0);setTimeout(()=>fin(0),ms);a.src=src})}
 function issueCode(seg,ym){const[y,m]=ym.split("-");return seg.toUpperCase()+y.slice(2)+m}
 function shiftMonth(ym,n){const[y,m]=ym.split("-").map(Number);const d=new Date(y,m-1+n,1);return d.getFullYear()+"-"+pad(d.getMonth()+1)}
@@ -206,10 +212,22 @@ function viewAddMag(){
    <button class="btn block" id="fGo" style="margin-top:18px">建立課程</button>
    <p class="note" id="fMsg">課程只存在這支手機</p></div>`;
   const setSt=(a,b,ok)=>{if(!$("#qSt"))return;$("#qSt").textContent=a;$("#qSt").style.color=ok?"var(--green)":"";$("#qSub").textContent=b||""};
+  const resolveIvy=async k=>{
+    st.audio="";st.explain="";
+    if(!relayBase()){setSt("常春藤的網址要透過中繼站","請先到「設定 → 常春藤中繼站」填入網址。或把 QR code 和課本照片傳給 Claude 做成課程檔");return}
+    setSt("透過中繼站找原音中…","");
+    let j;try{j=await relayPage(k.page)}catch(e){setSt("中繼站讀不到這一頁",String(e.message||e));return}
+    if(!j.audio||!j.audio.length){setSt("這一頁找不到音檔","可能是訂閱限定的文章，或不是課程頁");return}
+    st.audio=j.audio[0];st.explain=(j.explain||[])[0]||"";st.dur=await probe(st.audio,20000);st.exDur=st.explain?await probe(st.explain,20000):0;if(!st.exDur)st.explain="";
+    if(!st.dur){st.audio="";setSt("讀不到原音","中繼站有找到網址，但音檔播不出來");return}
+    const en=((j.title||"").match(/[A-Za-z][A-Za-z0-9 ,.'’:;!?&()\-]*$/)||[])[0];if($("#fTitle")&&!$("#fTitle").value)$("#fTitle").value=(en||j.title||"").trim();
+    const meta=ivyMeta(st.audio);if(meta.issue)$("#fIssue").value=meta.issue;if(meta.date)$("#fDate").value=meta.date;
+    const cat="常春藤解析英語",sel=$("#fCat");if(sel&&![...sel.options].some(o=>o.value===cat||o.textContent===cat)){if(!settings.categories.includes(cat)){settings.categories.push(cat);saveSettings()}const o=document.createElement("option");o.textContent=cat;sel.insertBefore(o,sel.lastElementChild)}if(sel)sel.value=cat;
+    setSt("已讀到原音",`朗讀 ${fmt(st.dur)}${st.exDur?"・講解 "+fmt(st.exDur):"・沒有講解"}`,true)};
   const resolve=async()=>{
     if(st.local)return;const k=st.link;if(!k){setSt("還沒有音檔","掃雜誌上的 QR code，或貼上網址");return}
     if(k.direct){setSt("檢查音檔中…");st.dur=await probe(k.direct);st.audio=st.dur?k.direct:"";setSt(st.dur?"已讀到原音":"讀不到這個音檔",st.dur?`朗讀 ${fmt(st.dur)}`:"請確認網址",!!st.dur);return}
-    if(/(^|\.)ivy\.com\.tw$/i.test(k.host||"")){st.audio="";setSt("常春藤的網頁 App 讀不到","常春藤網站不讓其他網站讀取網頁，所以找不到音檔。請把 QR code 和課本照片傳給 Claude 做成課程檔，或直接貼 .mp3 音檔網址");return}
+    if(isIvy(k.host)){await resolveIvy(k);return}
     if(!k.id){setSt("看不懂這個網址","請確認是雜誌 QR code 的網址");return}
     setSt("找原音中…","");const base=$("#fIssue").value||ym;
     for(const off of [0,-1,1,-2]){const code=issueCode(k.seg,shiftMonth(base,off));
@@ -239,7 +257,7 @@ function viewAddMag(){
   $("#qDrv").onclick=()=>{const id=driveId(settings.driveFolder);
     if(!settings.driveKey||!id){toast("先到「設定」填 Google Drive 金鑰和資料夾連結");return}
     drvStack.length=0;drvOpen(id,"我的音檔")};
-  $("#fIssue").onchange=()=>{if(st.link&&st.link.id)resolve()};
+  $("#fIssue").onchange=()=>{if(st.link&&st.link.id&&!isIvy(st.link.host))resolve()};
   $("#fCat").onchange=()=>{if($("#fCat").value==="__new"){const n=(prompt("新分類的名稱（例如：大家說英語）")||"").trim();if(n){if(!settings.categories.includes(n)){settings.categories.push(n);saveSettings()}const o=document.createElement("option");o.textContent=n;$("#fCat").insertBefore(o,$("#fCat").lastElementChild);$("#fCat").value=n}else $("#fCat").selectedIndex=0}};
   $("#fText").oninput=()=>{const n=splitSentences($("#fText").value).length;$("#fCount").textContent=n?`已切成 ${n} 句`:""};
   $("#wbTog").onclick=()=>{$("#wbBox").hidden=false;$("#wbTog").hidden=true;$("#fWb").focus()};
@@ -251,7 +269,7 @@ function viewAddMag(){
     if(st.local){await IDB.put(id,st.local);audio="idb:"+id}
     else if(st.gid&&st.audio===driveUrl(st.gid))audio="gdrive:"+st.gid;
     let timed,timing="auto";
-    try{timed=await analyzeTiming(st.local?URL.createObjectURL(st.local):st.audio,sents,t=>msg("正在對每句的時間："+t))}
+    try{timed=await analyzeTiming(st.local?URL.createObjectURL(st.local):relayAudio(st.audio),sents,t=>msg("正在對每句的時間："+t))}
     catch(e){timed=estimateTiming(sents,st.dur);timing="estimated"}
     const l={format:"english-listening-lesson",version:1,id,category:$("#fCat").value,issue:$("#fIssue").value,date:$("#fDate").value,title,audio,explainAudio:st.explain||"",duration:+(st.dur||0).toFixed(2),timing,
       sentences:timed,gloss:{},words:parseWordLines($("#fWb")?.value||"","Word Bank"),notes:[],practice:null,source:st.link&&st.link.page||""};
@@ -310,6 +328,12 @@ function viewSettings(){
     <div class="srow"><span class="t"><b>匯出全部資料</b><span style="${old?"color:var(--err)":""}">${lb?`上次備份：${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><button class="btn" id="sBak">備份</button></div>
     <button class="srow" id="sRes"><span class="t"><b>從備份還原</b><span>換手機、或手機和電腦之間搬資料時用</span></span></button>
    </div>
+   <h2 class="sec">常春藤中繼站</h2>
+   <div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px">
+    <span class="small muted">常春藤的網站不讓其他網站讀它的網頁。填入你在 Cloudflare 架好的中繼站網址，貼常春藤的 QR 網址時就能自動找到音檔、對好每句時間。</span>
+    <label class="field">中繼站網址<input type="url" id="sRelay" value="${esc(settings.relay||"")}" placeholder="https://lemon-ear-relay.你的名稱.workers.dev" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sRel">儲存並測試</button><span class="small" id="sRelMsg"></span></div>
+   </div>
    <h2 class="sec">Google Drive 音檔</h2>
    <div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px">
     <span class="small muted">書本音檔放在自己的 Google Drive，資料夾設成「知道連結的任何人可檢視」，再填入你申請的 API 金鑰。金鑰只存在這台裝置。</span>
@@ -320,6 +344,10 @@ function viewSettings(){
    <h2 class="sec">單字卡</h2>
    <div class="box srow"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    <p class="note" style="margin-top:20px">Lemon Ear v1・${lessons.length} 課・${cards.length} 張單字卡</p></div>`;
+  $("#sRel").onclick=async()=>{settings.relay=$("#sRelay").value.trim().replace(/\/+$/,"");saveSettings();const m=$("#sRelMsg");m.style.color="";
+    if(!settings.relay){m.textContent="已清除";return}m.textContent="測試中…";
+    try{const r=await fetch(settings.relay+"/ping");const j=await r.json();if(!j.ok)throw new Error("not relay");m.style.color="var(--green)";m.textContent="可以用！"}
+    catch(e){m.style.color="var(--err)";m.textContent="連不上中繼站，請確認網址是 https:// 開頭的 workers.dev 網址"}};
   $("#sDrv").onclick=async()=>{settings.driveKey=$("#sKey").value.trim();settings.driveFolder=$("#sFolder").value.trim();saveSettings();
     const m=$("#sDrvMsg");m.style.color="";m.textContent="測試中…";const id=driveId(settings.driveFolder);
     if(!settings.driveKey){m.textContent="已儲存（沒有金鑰）";return}if(!id){m.textContent="已儲存金鑰。資料夾連結看不懂，請貼 Google Drive 資料夾的分享連結";return}

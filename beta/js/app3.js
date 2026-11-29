@@ -118,6 +118,8 @@ function parseWordLines(text,tag){
     let pos="";
     const pm2=/^\(?\s*([A-Za-z]{1,4})\s*\.?\s*\)?\s*/.exec(rest.replace(/^[\]］】\s]+/,""));
     if(pm2&&POS[pm2[1].toLowerCase()]){pos=POS[pm2[1].toLowerCase()];rest=rest.replace(/^[\]］】\s]+/,"").slice(pm2[0].length)}
+    // magazine order "word (v) [ipa] 中文": the pronunciation comes after the part of speech
+    if(!ipa){const b2=/^\s*[\[［【\/]\s*([^\]］】\/]*)[\]］】\/]/.exec(rest);if(b2&&!/[㐀-鿿]/.test(b2[1])){ipa=b2[1].trim();rest=rest.slice(b2[0].length)}}
     const zh=rest.replace(/^[\s:：,，\-–—]+/,"").trim();
     if(!w)continue;
     const esc2=w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
@@ -167,6 +169,99 @@ async function analyzeTiming(src,sents,onStep){
   if(!best)throw new Error("align");
   const ends=[];let j=best.end;for(let k=N;k>0;k--){ends[k]=j;j=best.bk[k][j]}ends[0]=j;
   return sents.map((s,k)=>({...s,s:+Math.max(0,G[ends[k]].b-0.08).toFixed(2),e:+Math.min(dur,G[ends[k+1]].a+0.12).toFixed(2)}));
+}
+/* ========== timing v2: syllable-aware alignment that knows the magazine audio layout (free, on the phone) ========== */
+function sylCount(t){
+  t=String(t).replace(/(\d+):(\d\d)/g,"$1 $2").replace(/\b(1[89]|20)(\d\d)\b/g,"nineteen sixty").replace(/\d[\d,]*/g,m=>" one".repeat(Math.max(1,Math.round(m.replace(/,/g,"").length*1.2))))
+    .replace(/\b[ap]\.m\./gi,"ay em").replace(/\bMr\./g,"mister").replace(/\bMrs\./g,"misses").replace(/\bDr\./g,"doctor");
+  let n=0;for(let w of t.toLowerCase().match(/[a-z']+/g)||[]){w=w.replace(/'/g,"");let g=(w.match(/[aeiouy]+/g)||[]).length;
+    if(g>1&&/e$/.test(w)&&!/(le|ee)$/.test(w))g--;if(g>1&&/ed$/.test(w)&&!/[td]ed$/.test(w))g--;n+=Math.max(1,g)}
+  return n;
+}
+function envelopeDb(ch,sr){const hop=Math.round(sr/100),nF=Math.floor(ch.length/hop),db=new Float32Array(nF);
+  for(let f=0;f<nF;f++){let s=0;for(let i=f*hop,e=i+hop;i<e;i++)s+=ch[i]*ch[i];db[f]=10*Math.log10(s/hop+1e-10)}return db}
+/* syllable nuclei: smoothed energy peaks that stand out from their neighbourhood */
+function sylPeaks(db){const n=db.length,s=new Float32Array(n);for(let i=0;i<n;i++){let t=0,c=0;for(let j=Math.max(0,i-3);j<=Math.min(n-1,i+3);j++){t+=db[j];c++}s[i]=t/c}
+  const P=[];let last=-99;for(let i=2;i<n-2;i++){if(s[i]>=s[i-1]&&s[i]>s[i+1]&&s[i]>-45){let lm=s[i],rm=s[i];for(let j=i;j>=Math.max(0,i-25);j--)lm=Math.min(lm,s[j]);for(let j=i;j<Math.min(n,i+25);j++)rm=Math.min(rm,s[j]);if(s[i]-Math.max(lm,rm)>=3&&i-last>=9){P.push(i/100);last=i}}}return P}
+/* pause candidates: frames clearly quieter than the speech around them (works with background music too) */
+function pauseCands(db){const n=db.length,B=25,nb=Math.ceil(n/B),ref=new Float32Array(nb);
+  for(let b=0;b<nb;b++){const lo=Math.max(0,b*B-150),hi=Math.min(n,b*B+150);const a=Array.from(db.subarray(lo,hi)).sort((x,y)=>x-y);ref[b]=a[Math.floor(a.length*0.75)]}
+  const out=[];let st=-1,mn=0,rf=0;for(let i=0;i<=n;i++){const r=i<n?ref[Math.floor(i/B)]:0;const low=i<n&&db[i]<r-10;
+    if(low&&st<0){st=i;mn=db[i];rf=r}if(low){mn=Math.min(mn,db[i]);rf=Math.max(rf,r)}
+    if(!low&&st>=0){if(i-st>=6)out.push({s:st/100,e:i/100,str:(i-st)/100*Math.min(40,rf-mn)});st=-1}}
+  return out}
+/* units: [{t, syl, kind:"title"|"sent"|"head"|"w"|"ex"|"gap", skip:cost-or-null}]  ("gap" = audio we don't have text for: music, extra lines) */
+function alignUnits(db,units){
+  const P=sylPeaks(db),dur=db.length/100;
+  const C=[{s:0,e:0,str:0},...pauseCands(db),{s:dur,e:dur,str:0}],M=C.length;
+  const cum=new Int32Array(M+1);{let k=0;for(let j=0;j<M;j++){while(k<P.length&&P[k]<C[j].s)k++;cum[j]=k}}
+  const pk=(q,j)=>{let a=0,b=P.length;while(a<b){const m=(a+b)>>1;if(P[m]<C[q].e)a=m+1;else b=m}return cum[j]-a};
+  const N=units.length;let best=null;
+  for(let sc=0.9;sc<=1.75;sc+=0.1){
+    const dp=Array.from({length:N+1},()=>new Float64Array(M).fill(Infinity)),bk=Array.from({length:N+1},()=>new Int32Array(M).fill(-2));
+    dp[0][0]=0;
+    for(let u=0;u<N;u++){const U=units[u],e=U.syl*sc;const maxD=U.kind==="gap"?40:Math.max(3,U.syl*0.45+3),minD=U.kind==="w"||U.kind==="head"?0.15:0.25;
+      for(let q=0;q<M;q++){const base=dp[u][q];if(base===Infinity)continue;
+        if(U.skip!=null){const c=base+U.skip;if(c<dp[u+1][q]){dp[u+1][q]=c;bk[u+1][q]=-1}}
+        for(let j=q+1;j<M;j++){const d=C[j].s-C[q].e;if(d<minD)continue;if(d>maxD)break;
+          const cnt=pk(q,j);let c;
+          if(U.kind==="gap")c=1+cnt*0.35;
+          else{c=(cnt-e)*(cnt-e)/(0.15*e+1);if(U.kind==="w"&&d>2.2)c+=(d-2.2)*4}
+          c+=base-(j<M-1?3*C[j].str:0);
+          if(c<dp[u+1][j]){dp[u+1][j]=c;bk[u+1][j]=q}}}}
+    let end=-1,bc=Infinity;for(let j=0;j<M;j++){const tail=pk(j,M-1);const c=dp[N][j]+(j===M-1?0:1+tail*0.5);if(c<bc){bc=c;end=j}}
+    if(end>=0&&(!best||bc<best.cost))best={cost:bc,end,bk};
+  }
+  if(!best)throw new Error("align");
+  const res=new Array(N);let j=best.end;
+  for(let u=N;u>0;u--){const q=best.bk[u][j];if(q===-1){res[u-1]=null;continue}res[u-1]={s:+Math.max(0,C[q].e-0.08).toFixed(2),e:+Math.min(dur,C[j].s+0.12).toFixed(2)};j=q}
+  for(let u=0;u<N-1;u++){if(res[u]&&res[u+1]&&res[u].e>res[u+1].s-0.02)res[u].e=+(res[u+1].s-0.02).toFixed(2)}
+  return res;
+}
+/* the usual magazine layout: [title] [music] article [extra lines] ["Word Bank"] word/example … ["More Information"] words … */
+function scUnits(sents,wb,more){
+  const U=[];const art=sents.map((s,i)=>({...s,i}));
+  const title=art.length&&art[0].p===-1?art.shift():null;
+  if(title)U.push({kind:"title",syl:sylCount(title.t),skip:4,ref:["s",title.i]});
+  U.push({kind:"gap",syl:0,skip:0});
+  art.forEach(s=>U.push({kind:"sent",syl:sylCount(s.t),skip:null,ref:["s",s.i]}));
+  if(wb.length||more.length)U.push({kind:"gap",syl:0,skip:0});
+  if(wb.length){U.push({kind:"head",syl:2,skip:2});wb.forEach((w,k)=>{U.push({kind:"w",syl:sylCount(w.w),skip:6,ref:["w",k]});if(w.ex)U.push({kind:"ex",syl:sylCount(w.ex),skip:6+sylCount(w.ex)*0.5,ref:["ex",k]})})}
+  if(more.length){U.push({kind:"head",syl:5,skip:2});more.forEach((w,k)=>U.push({kind:"w",syl:sylCount(w.w),skip:4,ref:["m",k]}))}
+  return U;
+}
+async function decodeSrc(src,onStep){
+  onStep&&onStep("下載音檔…");
+  const r=await fetch(src);if(!r.ok)throw new Error("fetch");const buf=await r.arrayBuffer();
+  onStep&&onStep("分析停頓…");
+  const AC=window.AudioContext||window.webkitAudioContext;const ctx=new AC();
+  const ab=await new Promise((res,rej)=>{const p=ctx.decodeAudioData(buf,res,rej);if(p&&p.then)p.then(res,rej)});
+  try{ctx.close()}catch(e){}
+  return ab;
+}
+/* magazine lessons: sentences, then the Word Bank and More Information reading */
+async function analyzeSC(src,sents,wb,more,onStep){
+  const ab=await decodeSrc(src,onStep);onStep&&onStep("對齊句子和單字…");
+  await new Promise(r=>setTimeout(r,30));
+  const db=envelopeDb(ab.getChannelData(0),ab.sampleRate);
+  const U=scUnits(sents,wb,more),r=alignUnits(db,U);
+  const at=new Array(sents.length).fill(null);
+  U.forEach((u,i)=>{if(!u.ref||!r[i])return;const [t,k]=u.ref;
+    if(t==="s")at[k]=r[i];else if(t==="w"){wb[k].wS=r[i].s;wb[k].wE=r[i].e}else if(t==="ex"){wb[k].exS=r[i].s;wb[k].exE=r[i].e}else if(t==="m"){more[k].wS=r[i].s;more[k].wE=r[i].e}});
+  const body=sents.map((s,i)=>i).filter(i=>sents[i].p!==-1&&at[i]);if(!body.length)throw new Error("align");
+  const out=sents.map((s,i)=>at[i]?{...s,...at[i]}:null).filter(Boolean);
+  // this magazine reads about 3 syllables a second; much faster means the text holds more than this recording (e.g. the next day's part)
+  const syl=body.reduce((a,i)=>a+sylCount(sents[i].t),0),span=at[body[body.length-1]].e-at[body[0]].s;
+  return {timed:out,tooLong:span>0&&syl/span>4.3};
+}
+/* one paste for the whole page: article first, then sections the magazine labels */
+const SECT=[["wb",/^word\s*bank$/i],["review",/^word\s*bank\s*(boost|review)$/i],["more",/^more\s*info(rmation)?$/i],["phr",/^focus\s*on\s*phrases?$/i],["tip",/^usage\s*tips?$/i],["key",/^key\s*points?$/i],["talk",/^talk\s*about\s*it$/i],["skip",/^(test\s*yourself|think\s*like\s*a\s*detective)$/i]];
+function splitPage(text){
+  const o={article:[],wb:[],review:[],more:[],phr:[],tip:[],key:[],talk:[],skip:[]};let cur="article";
+  for(const line of String(text||"").replace(/\r/g,"").split("\n")){const h=line.trim().replace(/[:：]$/,"");const m=SECT.find(([,re])=>re.test(h));
+    if(m){cur=m[0];continue}o[cur].push(line)}
+  const j=k=>o[k].join("\n").trim();
+  return {article:j("article"),wb:j("wb"),review:j("review"),more:j("more"),phr:j("phr"),tip:j("tip"),key:j("key"),talk:j("talk")};
 }
 function estimateTiming(sents,dur){
   const chars=sents.map(s=>s.t.length);const total=chars.reduce((a,b)=>a+b,0);
@@ -299,7 +394,7 @@ function viewAddMag(){
     </div>
    </section>
    <section class="step"><h2><b>3</b>貼上課文</h2>
-    <p class="small muted" style="margin:0">iPhone：用相機對著課文，按「原況文字」選取整段 → 拷貝 → 貼在下面。段落之間空一行。</p>
+    <p class="small muted" style="margin:0">iPhone：用相機對著課文，按「原況文字」選取整段 → 拷貝 → 貼在下面。段落之間空一行。<br>Word Bank、More Information、Focus on Phrases、Usage Tip、Talk About It 可以接在課文後面一起貼，每一區前面放一行標題（例如「Word Bank」），App 會自己分開。跨兩天的文章只要貼這天的段落（雜誌上這天的 QR code 到下一個 QR code 之間）。</p>
     <label class="sr" for="fText">課文</label><textarea class="in" id="fText" rows="8" placeholder="Paste the article here…"></textarea>
     <span class="small okc" id="fCount"></span>
     <span class="small okc" id="wbAuto" hidden></span>
@@ -364,28 +459,35 @@ function viewAddMag(){
     drvStack.length=0;drvOpen(id,"我的音檔")};
   $("#fIssue").onchange=()=>{if(st.link&&st.link.id&&!isIvy(st.link.host))resolve()};
   $("#fCat").onchange=()=>{if($("#fCat").value==="__new"){const n=(prompt("新分類的名稱（例如：大家說英語）")||"").trim();if(n){if(!settings.categories.includes(n)){settings.categories.push(n);saveSettings()}const o=document.createElement("option");o.textContent=n;$("#fCat").insertBefore(o,$("#fCat").lastElementChild);$("#fCat").value=n}else $("#fCat").selectedIndex=0}};
-  $("#fText").oninput=()=>{const n=splitSentences($("#fText").value).length;$("#fCount").textContent=n?`已切成 ${n} 句`:""};
+  $("#fText").oninput=()=>{const pg=splitPage($("#fText").value);const n=splitSentences(pg.article).length;const w=parseWordLines(pg.wb,"Word Bank").length,m=parseWordLines(pg.more,"More").length,ph=parseWordLines(pg.phr,"Phrase").length;
+    $("#fCount").textContent=n?`已切成 ${n} 句${w?`・Word Bank ${w} 個`:""}${m?`・More Information ${m} 個`:""}${ph?`・片語 ${ph} 個`:""}`:""};
   $("#wbTog").onclick=()=>{$("#wbBox").hidden=false;$("#wbTog").hidden=true;$("#fWb").focus()};
   $("#fGo").onclick=async()=>{
-    const sents=splitSentences($("#fText").value);const title=$("#fTitle").value.trim();
+    const pg=splitPage($("#fText").value);const sents=splitSentences(pg.article);const title=$("#fTitle").value.trim();
     if(!st.audio){toast("先掃 QR code 或選音檔");return}if(!sents.length){toast("先貼上課文");return}if(!title){toast("請填標題");$("#fTitle").focus();return}
     const btn=$("#fGo");btn.disabled=true;const msg=t=>{$("#fMsg").innerHTML=`<span class="anal">${mascot(44,"listen")}<span>${esc(t)}</span></span>`};
     const id="l-"+uid();let audio=st.audio;
     if(st.local){await IDB.put(id,st.local);audio="idb:"+id}
     else if(st.gid&&st.audio===driveUrl(st.gid))audio="gdrive:"+st.gid;
-    let timed,timing="auto";
-    const wbW=parseWordLines($("#fWb")?.value||"","Word Bank");
-    const readWb=!!(wbW.length&&$("#fWbAudio")?.checked&&!(st.link&&isIvy(st.link.host)));
-    const items=[];if(readWb)wbW.forEach((w,k)=>{items.push({t:w.w,k,f:"w"});if(w.ex)items.push({t:w.ex,k,f:"ex"})});
-    try{timed=await analyzeTiming(st.local?URL.createObjectURL(st.local):relayAudio(st.audio),[...sents,...items],t=>msg("正在對每句的時間："+t));
-      timed.slice(sents.length).forEach(x=>{const w=wbW[x.k];if(x.f==="w"){w.wS=x.s;w.wE=x.e}else{w.exS=x.s;w.exE=x.e}});timed=timed.slice(0,sents.length)}
-    catch(e){timed=estimateTiming(sents,st.dur);timing="estimated"}
+    let timed,timing="auto",tooLong=false;
+    const wbW=[...parseWordLines(pg.wb,"Word Bank"),...parseWordLines($("#fWb")?.value||"","Word Bank")];
+    const moreW=parseWordLines(pg.more,"More"),otherW=[...parseWordLines(pg.review,"Review"),...parseWordLines(pg.phr,"Phrase")];
+    const ivy=!!(st.link&&isIvy(st.link.host));
+    const readWb=!ivy&&$("#fWbAudio")?.checked!==false;
+    const src=st.local?URL.createObjectURL(st.local):relayAudio(st.audio);
+    const step=t=>msg("正在對每句的時間："+t);
+    try{
+      if(!ivy){const r=await analyzeSC(src,sents,readWb?wbW:[],readWb?moreW:[],step);timed=r.timed;tooLong=r.tooLong}
+      else timed=await analyzeTiming(src,sents,step)}
+    catch(e){try{timed=await analyzeTiming(src,sents,step)}catch(e2){timed=estimateTiming(sents,st.dur);timing="estimated"}}
+    const notes=[...(pg.tip?[{title:"Usage Tip",zh:pg.tip.replace(/\s*\n\s*/g," "),ex:""}]:[]),...(pg.key?[{title:"Key Point",zh:"",ex:pg.key.replace(/\s*\n\s*/g," ")}]:[])];
+    const talk=pg.talk?pg.talk.split(/\n+/).map(x=>x.replace(/^[•●○◎\-–\s]+/,"").trim()).filter(Boolean):[];
     const l={format:"english-listening-lesson",version:1,id,category:$("#fCat").value,issue:$("#fIssue").value,date:$("#fDate").value,title,audio,explainAudio:st.explain||"",duration:+(st.dur||0).toFixed(2),timing,
-      sentences:timed,gloss:{},words:[...(st.link&&isIvy(st.link.host)?st.ivyWords||[]:[]),...wbW],notes:[],practice:null,source:st.link&&st.link.page||""};
+      sentences:timed,gloss:{},words:[...(ivy?st.ivyWords||[]:[]),...wbW,...moreW,...otherW],notes,practice:talk.length?{talk}:null,source:st.link&&st.link.page||""};
     for(const w of l.words){if(!w.zh){const z=await zhDict(w.w.replace(/[.…⋯].*$/,"").trim());if(z){w.zh=z.zh;w.dict=true}}}
     [...new Set(sents.map(s=>s.t).join(" ").toLowerCase().match(/\b[a-z]/g)||[])].forEach(c=>zhShard(c));
     lessons.push(l);if(!saveLessons()){lessons.pop();btn.disabled=false;return}
-    toast(timing==="estimated"?"建好了！句子時間是估計的":"建好了！");go(`#/lesson/${encodeURIComponent(id)}/listen`);
+    toast(timing==="estimated"?"建好了！句子時間是估計的":tooLong?"建好了，但課文好像比音檔長很多，可能貼到另一天的段落。可以到編輯頁刪掉多的句子，或重新只貼這天的部分":"建好了！");go(`#/lesson/${encodeURIComponent(id)}/listen`);
   };
 }
 route(/^\/add$/,viewAddMag,{full:true,nav:"add"});
@@ -455,7 +557,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.17${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.18${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});

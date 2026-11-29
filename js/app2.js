@@ -159,7 +159,7 @@ function renderAdded(){const el=$("#added");if(!el||!L)return;const cs=cards.fil
 
 /* views */
 function lessonHeader(l,tab,extra=""){
-  const T=[["listen","聽讀"],["explain","講解"],["words","單字"],["practice","練習"]];
+  const T=[["listen","聽讀"],["explain","講解"],["words","單字"],["practice","練習"]].filter(([k])=>k!=="explain"||l.explainAudio||(l.notes||[]).length);
   return `<div class="lhead"><div class="ttl"><a class="back" href="#/" aria-label="返回課程庫">${ICON.back}</a><div style="flex:1;min-width:0;display:flex;flex-direction:column"><span class="en">${esc(l.title)}</span><span class="small muted">${esc(l.category||"")}${l.date?"・"+l.date.replace(/-/g,"/"):""}</span></div><a class="icon" href="#/lesson/${encodeURIComponent(l.id)}/edit" aria-label="編輯課程" title="編輯課程">${ICON.edit}</a></div>
   <nav class="seg" aria-label="課程內容">${T.map(([k,n])=>`<a href="#/lesson/${encodeURIComponent(l.id)}/${k}" class="${k===tab?"on":""}" ${k===tab?'aria-current="page"':""}>${n}</a>`).join("")}</nav>${extra}</div>`;
 }

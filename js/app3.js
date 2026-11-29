@@ -141,19 +141,21 @@ async function analyzeTiming(src,sents,onStep){
   const G=[{a:0,b:0,len:1}];let run=-1;
   for(let f=0;f<=nF;f++){const sil=f<nF&&db[f]<thr;if(sil&&run<0)run=f;if(!sil&&run>=0){const len=(f-run)*0.02;if(len>=0.16)G.push({a:run*0.02,b:f*0.02,len});run=-1}}
   G.push({a:dur,b:dur,len:1});
+  // where the voice (or music) really starts: skipping audio after that costs a lot, so the first line can't drift to a later pause
+  let on=0;for(let f=0;f<nF-15;f++){let ok=true;for(let g=f;g<f+15;g++)if(db[g]<thr){ok=false;break}if(ok){on=f*0.02;break}}
   const N=sents.length,M=G.length;
   const chars=sents.map(s=>Math.max(4,s.t.replace(/[^A-Za-z0-9]/g,"").length+s.t.split(/\s+/).length*0.6));
   let best=null;
   for(const slack of [2.3,4.5]){if(best)break;
   for(let rate=9;rate<=17;rate+=1){
     const dp=Array.from({length:N+1},()=>new Float64Array(M).fill(Infinity));const bk=Array.from({length:N+1},()=>new Int32Array(M).fill(-1));
-    for(let j=0;j<M;j++)dp[0][j]=G[j].b/dur*0.5;
+    for(let j=0;j<M;j++)dp[0][j]=Math.max(0,G[j].b-on-0.5)*2;
     for(let k=0;k<N;k++){const d=chars[k]/rate;const sd=0.25*d+0.4;
       for(let j=0;j<M;j++){const base=dp[k][j];if(base===Infinity)continue;const st=G[j].b;
         for(let j2=j+1;j2<M;j2++){const act=G[j2].a-st;if(act<0.3)continue;if(act>d*slack+1.5)break;
           const z=(act-d)/sd;const c=base+z*z-0.9*Math.log(1+G[j2].len*4);
           if(c<dp[k+1][j2]){dp[k+1][j2]=c;bk[k+1][j2]=j}}}}
-    let end=-1,bc=Infinity;for(let j=0;j<M;j++){const c=dp[N][j]+(dur-G[j].a)/dur*0.5;if(c<bc){bc=c;end=j}}
+    let end=-1,bc=Infinity;for(let j=0;j<M;j++){const c=dp[N][j]+Math.max(0,dur-G[j].a-2)*1;if(c<bc){bc=c;end=j}}
     if(end>=0&&(!best||bc<best.cost))best={cost:bc,end,bk,rate};
   }}
   if(!best)throw new Error("align");
@@ -213,7 +215,7 @@ function ivyParse(html){
     }
   }
   const rc=d.querySelector("#resource-content");
-  const paras=rc?[...rc.querySelectorAll("p")].map(T).filter(t=>/[A-Za-z]{3,}/.test(t)&&/[.!?"”’]$/.test(t)&&t.split(" ").length>5&&!/__\d+__/.test(t)):[];
+  const paras=rc?[...rc.querySelectorAll("p")].map(T).filter(t=>!/[\u3400-\u9fff]/.test(t)&&(t.match(/[A-Za-z]{2,}/g)||[]).length>=3&&!/__\d+__/.test(t)):[];
   return {words,paras};
 }
 /* "peel away... / peel... away" -> one pattern that finds either form in the article */
@@ -290,7 +292,7 @@ function viewAddMag(){
     if(!j.audio||!j.audio.length){setSt("這一頁找不到音檔","可能是訂閱限定的文章，或不是課程頁");return}
     st.audio=j.audio[0];st.explain=(j.explain||[])[0]||"";st.dur=await probe(st.audio,20000);st.exDur=st.explain?await probe(st.explain,20000):0;if(!st.exDur)st.explain="";
     if(!st.dur){st.audio="";setSt("讀不到原音","中繼站有找到網址，但音檔播不出來");return}
-    const en=((j.title||"").match(/[A-Za-z][A-Za-z0-9 ,.'’:;!?&()\-]*$/)||[])[0];if($("#fTitle")&&!$("#fTitle").value)$("#fTitle").value=(en||j.title||"").trim();
+    const en=((j.title||"").match(/[A-Za-z0-9][A-Za-z0-9 ,.'’:;!?&()\-]*$/)||[])[0];if($("#fTitle")&&!$("#fTitle").value)$("#fTitle").value=(en||j.title||"").trim();
     const meta=ivyMeta(st.audio);if(meta.issue)$("#fIssue").value=meta.issue;if(meta.date)$("#fDate").value=meta.date;
     st.ivyWords=[];let got="";
     if(j.html){try{const r=ivyParse(j.html);st.ivyWords=r.words;
@@ -299,7 +301,7 @@ function viewAddMag(){
     $("#wbTog").hidden=!!wn;$("#wbAuto").hidden=!wn;if(wn)$("#wbAuto").textContent=`已從常春藤網頁抓到 ${wn} 個單字和片語（含發音、例句和音檔），Word Bank 不用貼。`;
     st.ivyNote=got?`・已抓到${got}`:(j.html===undefined?"・中繼站是舊版，更新程式碼後就能自動抓單字":"");
     const cat="常春藤解析英語",sel=$("#fCat");if(sel&&![...sel.options].some(o=>o.value===cat||o.textContent===cat)){if(!settings.categories.includes(cat)){settings.categories.push(cat);saveSettings()}const o=document.createElement("option");o.textContent=cat;sel.insertBefore(o,sel.lastElementChild)}if(sel)sel.value=cat;
-    st.ivyPage=k.page;    setSt("已讀到原音",`朗讀 ${fmt(st.dur)}${st.exDur?"・講解 "+fmt(st.exDur):"・沒有講解"}${st.ivyNote||""}`,true)};
+    st.ivyPage=k.page;    setSt("已讀到原音",`朗讀 ${fmt(st.dur)}${st.exDur?"・講解 "+fmt(st.exDur):""}${st.ivyNote||""}`,true)};
   const resolve=async()=>{
     if(st.local)return;const k=st.link;if(!k){setSt("還沒有音檔","掃雜誌上的 QR code，或貼上網址");return}
     if(k.direct){setSt("檢查音檔中…");st.dur=await probe(k.direct);st.audio=st.dur?k.direct:"";setSt(st.dur?"已讀到原音":"讀不到這個音檔",st.dur?`朗讀 ${fmt(st.dur)}`:"請確認網址",!!st.dur);return}
@@ -421,7 +423,7 @@ function viewSettings(){
    </div>
    <h2 class="sec">單字卡</h2>
    <div class="box srow"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
-   <p class="note" style="margin-top:20px">Lemon Ear v1.9・${lessons.length} 課・${cards.length} 張單字卡</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.10・${lessons.length} 課・${cards.length} 張單字卡</p></div>`;
   $("#sRel").onclick=async()=>{settings.relay=$("#sRelay").value.trim().replace(/\/+$/,"");saveSettings();const m=$("#sRelMsg");m.style.color="";
     if(!settings.relay){m.textContent="已清除";return}m.textContent="測試中…";
     try{const r=await fetch(settings.relay+"/ping");const j=await r.json();if(!j.ok)throw new Error("not relay");m.style.color="var(--green)";m.textContent="可以用！"}

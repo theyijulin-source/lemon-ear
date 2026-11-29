@@ -251,4 +251,4 @@ html:not(.f-cards) [data-nav=review],html:not(.f-cards) [data-nav=cards],html:no
 html:not(.f-cards) [data-addcard],html:not(.f-cards) [data-rmcard],html:not(.f-cards) [data-kadd],html:not(.f-cards) [data-add],html:not(.f-cards) [data-rm],
 html:not(.f-cards) #added,html:not(.f-cards) a[href="#/add/book"],html:not(.f-cards) .fc,html:not(.f-cards) .okc.kc{display:none!important}
 /* test site badge */
-html.beta body::after{content:"測試站";position:fixed;top:calc(env(safe-area-inset-top) + 6px);right:8px;z-index:99;background:#E5484D;color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;pointer-events:none}
+html.beta body::after{content:"測試站";position:fixed;top:calc(env(safe-area-inset-top) + 2px);left:50%;transform:translateX(-50%);z-index:99;background:#E5484D;color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;pointer-events:none}

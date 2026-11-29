@@ -88,9 +88,12 @@ async function playSpan(l,s,e){
   if(au.readyState>=1)go();else au.addEventListener("loadedmetadata",go,{once:true});
   const f=()=>{if(!span)return;if(au.currentTime>=span.e){au.pause();span=null;return}requestAnimationFrame(f)};requestAnimationFrame(f);
 }
-function sayWord(l,word){const w=wbOf(l,word);if(w&&w.wS!=null){playSpan(l,w.wS,w.wE);return}say(word)}
+const clipAu=new Audio();
+function playUrl(u){stopEngine();ex.pause();clipAu.src=u;clipAu.play().catch(()=>toast("音檔播不出來，請確認網路連線"))}
+function playEx(l,b){if(b.exAudio)playUrl(b.exAudio);else playSpan(l,b.exS,b.exE)}
+function sayWord(l,word){const w=wbOf(l,word);if(w&&w.wAudio){playUrl(w.wAudio);return}if(w&&w.wS!=null){playSpan(l,w.wS,w.wE);return}say(word)}
 const exBlock=(l,w,label)=>{const wb=wbOf(l,w.w||w.head);if(!w.ex)return "";
-  if(wb&&wb.exS!=null&&wb.ex===w.ex)return `<div class="src" style="font-size:14px"><button class="icon big" data-exclip="${esc(wb.w)}" aria-label="聽例句原音" style="width:30px;height:30px">${ICON.play}</button><span><span class="small muted" style="font-family:var(--sans)">${label||"Word Bank 例句・原音"}</span><br><i>${esc(w.ex)}</i></span></div>`;
+  if(wb&&(wb.exS!=null||wb.exAudio)&&wb.ex===w.ex)return `<div class="src" style="font-size:14px"><button class="icon big" data-exclip="${esc(wb.w)}" aria-label="聽例句原音" style="width:30px;height:30px">${ICON.play}</button><span><span class="small muted" style="font-family:var(--sans)">${label||"例句・原音"}</span><br><i>${esc(w.ex)}</i></span></div>`;
   return "";};
 function stopEngine(){span=null;ENG.on=false;ENG.pauseAfter=false;clearTimeout(ENG.timer);ENG.timer=null;cancelAnimationFrame(ENG.raf);au.pause();setPlayIcon()}
 function finishLesson(){stopEngine();if(!L)return;const p=P(L.id);if(!p.listened){p.listened=true;saveProg()}logToday("listened");const n=streak();celebrate("整課聽完了！",n>1?`已經連續學習 ${n} 天`:"今天的耳朵有運動到")}
@@ -141,7 +144,7 @@ async function showWord(el){
 }
 function bindTip(root,w,sentIdx){
   const s=root.querySelector("[data-say]");if(s)s.onclick=e=>{e.stopPropagation();sayWord(L,w.head)};
-  const xc=root.querySelector("[data-exclip]");if(xc)xc.onclick=e=>{e.stopPropagation();const b=wbOf(L,xc.dataset.exclip);if(b)playSpan(L,b.exS,b.exE)};
+  const xc=root.querySelector("[data-exclip]");if(xc)xc.onclick=e=>{e.stopPropagation();const b=wbOf(L,xc.dataset.exclip);if(b)playEx(L,b)};
   const tc=root.querySelector("[data-tclip]");if(tc)tc.onclick=e=>{e.stopPropagation();startAt(sentIdx,true)};
   const a=root.querySelector("[data-addcard]");if(a)a.onclick=e=>{e.stopPropagation();
     addCard({w:w.head,pos:w.pos||"",ipa:w.ipa||"",zh:w.zh||"",def:w.note||"",ex:w.ex||"",tag:w.wb?"Word Bank":"",src:w.src||"",defSrc:w.note?(w.src==="dict"?"dict":"ai"):"",kind:"mag",lessonId:L.id,sent:sentIdx,cat:L.category||"",from:L.title});
@@ -267,7 +270,7 @@ function viewWords(ac){
     $("#wl").innerHTML=ws.length?ws.map((w,i)=>{const c=findCard(w.w);const s=w.src>=0?L.sentences[w.src]:null;
      return `<div class="wcard"><div class="top"><span class="en">${esc(w.w)}</span><span class="small muted">${esc(w.pos||"")} ${w.ipa?"["+esc(w.ipa)+"]":""}</span>${w.tag?`<span class="wbtag">${esc(w.tag)}</span>`:""}</div>
      <span class="zh" style="font-size:16px;font-weight:700;color:var(--acc)">${w.zh?esc(w.zh):'<span class="miss-zh">缺中文</span>'} ${w.ai?AITAG:w.dict?DICTTAG:""}</span>
-     ${exBlock(L,w)||(w.ex?`<span class="wd-ex">${esc(w.ex)}</span>`:"")}
+     ${exBlock(L,w)||(w.ex?`<span class="wd-ex">${esc(w.ex)}</span>`:"")}${w.exZh?`<span class="small muted">${esc(w.exZh)}</span>`:""}
      ${s?`<span class="en" style="font-size:15px;color:var(--muted)">${esc(s.t)}</span>`:""}
      <div class="acts">${s?`<button class="mini" data-clip="${w.src}">▶ 聽課文原句</button>`:""}<button class="mini" data-say="${esc(w.w)}">🔊 單字</button>${c?`<button class="mini" data-rm="${c.id}">✓ 已在單字卡・移除</button>`:`<button class="mini" data-add="${i}" style="background:var(--btn);border-color:var(--btn);color:var(--btntxt);font-weight:700">＋ 加入單字卡</button>`}</div></div>`}).join(""):`<div class="empty">這課還沒有單字。到「聽讀」點課文裡的單字就能加入。</div>`;
   };
@@ -280,7 +283,7 @@ function viewWords(ac){
     const z=e.target.closest(".zh");if(z&&$("#wl").classList.contains("hidezh")){z.style.filter="none";return}
     const c=e.target.closest("[data-clip]");if(c){startAt(+c.dataset.clip,true);return}
     const s=e.target.closest("[data-say]");if(s){sayWord(L,s.dataset.say);return}
-    const xc=e.target.closest("[data-exclip]");if(xc){const b=wbOf(L,xc.dataset.exclip);if(b)playSpan(L,b.exS,b.exE);return}
+    const xc=e.target.closest("[data-exclip]");if(xc){const b=wbOf(L,xc.dataset.exclip);if(b)playEx(L,b);return}
     const a=e.target.closest("[data-add]");if(a){const w=ws[+a.dataset.add];if(w.own)addCard({w:w.w,pos:w.pos,ipa:w.ipa,zh:w.zh,ex:w.ex,src:w.ai?"ai":w.dict?"dict":"",kind:"mag",lessonId:L.id,sent:w.src,cat:L.category,from:L.title});else cardFromWord(w);toast(`已加入「${w.w}」`);draw();return}
     const r=e.target.closest("[data-rm]");if(r){removeCard(r.dataset.rm,draw)}
   };
@@ -392,8 +395,8 @@ function viewEdit(id){
     const sr=e.target.closest("[data-si]"),wr=e.target.closest("[data-wi]");dirty=true;
     if(sr){const s=D.sentences[+sr.dataset.si];if(k==="t")s.t=e.target.value;else if(k==="s"||k==="e"){const v=parseFloat(e.target.value);if(!isNaN(v))s[k]=v}
       else if(k==="np")s._np=e.target.checked}
-    if(wr){const w=D.words[+wr.dataset.wi];if(k==="w"&&w.w!==e.target.value){w.w=e.target.value;w.match="\\b"+esc2(w.w.trim())+"\\b";delete w.wS;delete w.wE;delete w.exS;delete w.exE}
-      else{if(k==="zh"&&w.ai)delete w.ai;if(k==="ex"){delete w.exS;delete w.exE}w[k]=e.target.value}}});
+    if(wr){const w=D.words[+wr.dataset.wi];if(k==="w"&&w.w!==e.target.value){w.w=e.target.value;w.match="\\b"+esc2(w.w.trim())+"\\b";delete w.wS;delete w.wE;delete w.exS;delete w.exE;delete w.wAudio;delete w.exAudio}
+      else{if(k==="zh"&&w.ai)delete w.ai;if(k==="ex"){delete w.exS;delete w.exE;delete w.exAudio}w[k]=e.target.value}}});
   $("#eBody").addEventListener("click",e=>{const sr=e.target.closest("[data-si]"),wr=e.target.closest("[data-wi]");
     if(sr){const i=+sr.dataset.si,S=D.sentences,s=S[i];
       if(e.target.closest("[data-play]")){if(s.e>s.s)playSpan(L,s.s,s.e);else toast("這句還沒有時間");return}

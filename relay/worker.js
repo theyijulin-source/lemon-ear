@@ -51,7 +51,7 @@ export default {
       const explain = links.filter(u => /\/explaination\//.test(u) || /\/explanation\//.test(u));
       const t = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "";
       const title = decode(t).split(" - ")[0].replace(/^學習專欄\s*\|\s*/, "").replace(/\s*常春藤網路書城\s*$/, "").trim();
-      return json({ page: target.toString(), title, audio, explain }, 200, cors);
+      return json({ page: target.toString(), title, audio, explain, html }, 200, cors);
     }
 
     if (url.pathname === "/audio") {

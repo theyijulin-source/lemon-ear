@@ -24,7 +24,7 @@ function viewReview(){
      ${shown?`<div class="rbtns"><button class="no" data-g="0"><b>不會</b><span>${gradeLabel(c,0)}</span></button><button data-g="1"><b>模糊</b><span>${gradeLabel(c,1)}</span></button><button class="yes" data-g="2"><b>會</b><span>${gradeLabel(c,2)}</span></button></div>`:""}
     </div>`;
     $("#rSay").onclick=()=>sayWord(l,c.w);
-    const xc=$("[data-exclip]");if(xc)xc.onclick=()=>{const b=wbOf(l,xc.dataset.exclip);if(b)playSpan(l,b.exS,b.exE)};
+    const xc=$("[data-exclip]");if(xc)xc.onclick=()=>{const b=wbOf(l,xc.dataset.exclip);if(b)playEx(l,b)};
     const sh=$("#rShow");if(sh)sh.onclick=()=>{shown=true;draw()};
     const cl=$("#rClip");if(cl)cl.onclick=()=>{L=l;startAt(c.sent,true)};
     $$("[data-g]").forEach(b=>b.onclick=()=>{const g=+b.dataset.g;grade(c,g);queue.shift();if(g===0)queue.push(c.id);else done++;shown=false;draw()});
@@ -65,7 +65,7 @@ function viewCards(filter){
   draw();
   $$("[data-f]").forEach(b=>b.onclick=()=>go("#/cards"+(b.dataset.f==="全部"?"":"/"+encodeURIComponent(b.dataset.f))));
   $("#cl").onclick=async e=>{const r=e.target.closest("[data-rm]");if(r){removeCard(r.dataset.rm,draw);return}const s=e.target.closest("[data-say]");if(s){const c=cards.find(x=>x.w===s.dataset.say);sayWord(c&&lessons.find(x=>x.id===c.lessonId),s.dataset.say);return}
-    const xc=e.target.closest("[data-exclip]");if(xc){const c=cards.find(x=>x.w.toLowerCase()===xc.dataset.exclip.toLowerCase());const l=c&&lessons.find(x=>x.id===c.lessonId);const b=wbOf(l,xc.dataset.exclip);if(b)playSpan(l,b.exS,b.exE);return}
+    const xc=e.target.closest("[data-exclip]");if(xc){const c=cards.find(x=>x.w.toLowerCase()===xc.dataset.exclip.toLowerCase());const l=c&&lessons.find(x=>x.id===c.lessonId);const b=wbOf(l,xc.dataset.exclip);if(b)playEx(l,b);return}
     const cl=e.target.closest("[data-clip]");if(cl){const c=cards.find(x=>x.id===cl.dataset.clip);L=lessons.find(x=>x.id===c.lessonId);if(L)startAt(c.sent,true);return}
     const o=e.target.closest("[data-open]");if(o){open=open===o.dataset.open?null:o.dataset.open;draw();const c=cards.find(x=>x.id===open);if(c&&(!c.ipa||!c.def||!(c.w.toLowerCase() in dictCache))){cardLooking=c.id;draw();await fillFromDict(c);cardLooking=null;if(open===c.id)draw()}}};
   $("#cl").onkeydown=e=>{if(e.key==="Enter"&&e.target.closest("[data-open]"))e.target.click()};
@@ -183,6 +183,46 @@ function relayAudio(u){return /^https:\/\/media\.ivy(fly)?\.com\.tw\//i.test(u||
 async function relayPage(page){const r=await fetch(`${relayBase()}/page?url=${encodeURIComponent(page)}`);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j}
 function ivyMeta(audio){const m=(audio||"").match(/Analytical(\d{3})(\d{2})/),f=(audio||"").match(/\/I-(\d\d)(\d\d)-/);if(!m)return {};
   const y=1911+ +m[1],mm=m[2];const o={issue:`${y}-${mm}`};if(f&&f[2]!=="00")o.date=`${y}-${f[1]}-${f[2]}`;return o}
+/* Ivy page: words, phrases (with their audio) and article text */
+function ivyParse(html){
+  const d=new DOMParser().parseFromString(html,"text/html");
+  const T=el=>(el?el.textContent:"").replace(/ /g," ").replace(/[ \t\r\n]+/g," ").trim();
+  const CJ=/[㐀-鿿]/,POSRE=/^\.?\s*((?:(?:n|v|vt|vi|a|adj|adv|prep|conj|pron|aux|phr)\.\s*(?:[&＆/]\s*)?)+)\s*/i;
+  const words=[];
+  for(const b of d.querySelectorAll('[id$="_block"]')){
+    if(!b.querySelector(".my-voca-word"))continue;
+    const h=b.querySelector("h5,h4,h6");const tag=h?T(h):"";
+    for(const we of b.querySelectorAll(".my-voca-word")){
+      let entry=we;while(entry.parentElement&&entry.parentElement!==b)entry=entry.parentElement;
+      let head="";for(const n of we.childNodes){if(n.nodeType===3)head+=n.textContent;else break}
+      head=head.replace(/ /g," ").replace(/\s+/g," ").trim().replace(/[.…⋯\s]+$/,"");
+      if(!head)continue;
+      const all=T(we),sub=all.slice(all.indexOf(head)+head.length).replace(/^[.…⋯\s]+/,"");
+      let ipa="",zh="",pos="";
+      const im=/^\[([^\]]+)\]/.exec(sub);if(im)ipa=im[1].trim();else if(CJ.test(sub))zh=sub;
+      const means=[...entry.querySelectorAll(".my-voca-mean-con")].map(T).map(x=>x.replace(/^[.\s]+/,"")).filter(x=>CJ.test(x));
+      if(means.length){const m=POSRE.exec(means[0]);if(m)pos=m[1].replace(/\s+/g," ").trim().replace(/\.$/,"");
+        zh=means.length===1?means[0].replace(POSRE,""):means.join("；");
+        zh=zh.split("；").filter(x=>CJ.test(x)).join("；")||zh}
+      const wa=we.querySelector("[data-sound-url]");
+      const exs=[...entry.querySelectorAll(".my-voca-sentence-wraper")].map(sw=>{const p=sw.querySelector(".my-voca-sentence-con p")||sw.querySelector(".my-voca-sentence-con");if(!p)return null;
+        const parts=p.innerHTML.split(/<br\s*\/?>/i).map(x=>T(new DOMParser().parseFromString(x,"text/html").body));
+        const a=sw.querySelector("[data-sound-url]");return {en:parts[0]||"",zh:parts.slice(1).join(" ").trim(),audio:a?a.getAttribute("data-sound-url"):""}}).filter(x=>x&&x.en);
+      if(words.some(x=>x.w.toLowerCase()===head.toLowerCase()))continue;
+      words.push({w:head,pos,ipa,zh,ex:exs[0]?exs[0].en:"",exZh:exs[0]?exs[0].zh:"",tag,match:ivyMatch(head),wAudio:wa?wa.getAttribute("data-sound-url"):"",exAudio:exs[0]?exs[0].audio:"",more:exs.slice(1)});
+    }
+  }
+  const rc=d.querySelector("#resource-content");
+  const paras=rc?[...rc.querySelectorAll("p")].map(T).filter(t=>/[A-Za-z]{3,}/.test(t)&&/[.!?"”’]$/.test(t)&&t.split(" ").length>5&&!/__\d+__/.test(t)):[];
+  return {words,paras};
+}
+/* "peel away... / peel... away" -> one pattern that finds either form in the article */
+function ivyMatch(head){
+  const e=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  return head.split(/\s*\/\s*/).map(v=>{const toks=v.replace(/[.…⋯]+/g," … ").trim().split(/\s+/);let out="",first=true;
+    toks.forEach(t=>{if(t==="…"){out+="(?:\\s+[\\w'’-]+){0,3}";return}const art=/^(a|an|the)$/i.test(t);out+=(out?"\\s+":"")+e(t)+(first&&!art?"(?:s|es|d|ed|ing)?":"");if(!art)first=false});
+    return out}).filter(Boolean).map(x=>"\\b"+x+"\\b").join("|");
+}
 function probe(src,ms=12000){return new Promise(res=>{const a=new Audio();let done=false;const fin=v=>{if(done)return;done=true;a.removeAttribute("src");try{a.load()}catch(e){}res(v)};a.preload="metadata";a.onloadedmetadata=()=>fin(a.duration||0);a.onerror=()=>fin(0);setTimeout(()=>fin(0),ms);a.src=src})}
 function issueCode(seg,ym){const[y,m]=ym.split("-");return seg.toUpperCase()+y.slice(2)+m}
 function shiftMonth(ym,n){const[y,m]=ym.split("-").map(Number);const d=new Date(y,m-1+n,1);return d.getFullYear()+"-"+pad(d.getMonth()+1)}
@@ -234,6 +274,7 @@ function viewAddMag(){
     <p class="small muted" style="margin:0">iPhone：用相機對著課文，按「原況文字」選取整段 → 拷貝 → 貼在下面。段落之間空一行。</p>
     <label class="sr" for="fText">課文</label><textarea class="in" id="fText" rows="8" placeholder="Paste the article here…"></textarea>
     <span class="small okc" id="fCount"></span>
+    <span class="small okc" id="wbAuto" hidden></span>
     <button class="ghost" id="wbTog" style="border-style:dashed;border-radius:12px;text-align:left;color:var(--dark)">＋ 貼上 Word Bank（選填）</button>
     <label class="field" id="wbBox" hidden>Word Bank：一行一個字，後面接詞性和中文，例如「author n. 作家」<textarea class="in" id="fWb" rows="5"></textarea></label>
    </section>
@@ -241,6 +282,7 @@ function viewAddMag(){
    <p class="note" id="fMsg">課程只存在這支手機</p></div>`;
   const setSt=(a,b,ok)=>{if(!$("#qSt"))return;$("#qSt").textContent=a;$("#qSt").style.color=ok?"var(--green)":"";$("#qSub").textContent=b||""};
   const resolveIvy=async k=>{
+    if(st.ivyPage===k.page&&st.audio)return;st.ivyPage="";
     st.audio="";st.explain="";
     if(!relayBase()){setSt("常春藤的網址要透過中繼站","請先到「設定 → 常春藤中繼站」填入網址。或把 QR code 和課本照片傳給 Claude 做成課程檔");return}
     setSt("透過中繼站找原音中…","");
@@ -250,8 +292,14 @@ function viewAddMag(){
     if(!st.dur){st.audio="";setSt("讀不到原音","中繼站有找到網址，但音檔播不出來");return}
     const en=((j.title||"").match(/[A-Za-z][A-Za-z0-9 ,.'’:;!?&()\-]*$/)||[])[0];if($("#fTitle")&&!$("#fTitle").value)$("#fTitle").value=(en||j.title||"").trim();
     const meta=ivyMeta(st.audio);if(meta.issue)$("#fIssue").value=meta.issue;if(meta.date)$("#fDate").value=meta.date;
+    st.ivyWords=[];let got="";
+    if(j.html){try{const r=ivyParse(j.html);st.ivyWords=r.words;
+      if(r.paras.length>=2&&!$("#fText").value.trim()){$("#fText").value=[(en||j.title||"").trim(),...r.paras].filter(Boolean).join("\n\n");$("#fText").oninput();got="課文"}}catch(e){}}
+    const wn=st.ivyWords.length;if(wn)got+=(got?"和 ":"")+wn+" 個單字片語";
+    $("#wbTog").hidden=!!wn;$("#wbAuto").hidden=!wn;if(wn)$("#wbAuto").textContent=`已從常春藤網頁抓到 ${wn} 個單字和片語（含發音、例句和音檔），Word Bank 不用貼。`;
+    st.ivyNote=got?`・已抓到${got}`:(j.html===undefined?"・中繼站是舊版，更新程式碼後就能自動抓單字":"");
     const cat="常春藤解析英語",sel=$("#fCat");if(sel&&![...sel.options].some(o=>o.value===cat||o.textContent===cat)){if(!settings.categories.includes(cat)){settings.categories.push(cat);saveSettings()}const o=document.createElement("option");o.textContent=cat;sel.insertBefore(o,sel.lastElementChild)}if(sel)sel.value=cat;
-    setSt("已讀到原音",`朗讀 ${fmt(st.dur)}${st.exDur?"・講解 "+fmt(st.exDur):"・沒有講解"}`,true)};
+    st.ivyPage=k.page;    setSt("已讀到原音",`朗讀 ${fmt(st.dur)}${st.exDur?"・講解 "+fmt(st.exDur):"・沒有講解"}${st.ivyNote||""}`,true)};
   const resolve=async()=>{
     if(st.local)return;const k=st.link;if(!k){setSt("還沒有音檔","掃雜誌上的 QR code，或貼上網址");return}
     if(k.direct){setSt("檢查音檔中…");st.dur=await probe(k.direct);st.audio=st.dur?k.direct:"";setSt(st.dur?"已讀到原音":"讀不到這個音檔",st.dur?`朗讀 ${fmt(st.dur)}`:"請確認網址",!!st.dur);return}
@@ -300,7 +348,7 @@ function viewAddMag(){
     try{timed=await analyzeTiming(st.local?URL.createObjectURL(st.local):relayAudio(st.audio),sents,t=>msg("正在對每句的時間："+t))}
     catch(e){timed=estimateTiming(sents,st.dur);timing="estimated"}
     const l={format:"english-listening-lesson",version:1,id,category:$("#fCat").value,issue:$("#fIssue").value,date:$("#fDate").value,title,audio,explainAudio:st.explain||"",duration:+(st.dur||0).toFixed(2),timing,
-      sentences:timed,gloss:{},words:parseWordLines($("#fWb")?.value||"","Word Bank"),notes:[],practice:null,source:st.link&&st.link.page||""};
+      sentences:timed,gloss:{},words:[...(st.link&&isIvy(st.link.host)?st.ivyWords||[]:[]),...parseWordLines($("#fWb")?.value||"","Word Bank")],notes:[],practice:null,source:st.link&&st.link.page||""};
     lessons.push(l);if(!saveLessons()){lessons.pop();btn.disabled=false;return}
     toast(timing==="estimated"?"建好了！句子時間是估計的":"建好了！");go(`#/lesson/${encodeURIComponent(id)}/listen`);
   };
@@ -371,7 +419,7 @@ function viewSettings(){
    </div>
    <h2 class="sec">單字卡</h2>
    <div class="box srow"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
-   <p class="note" style="margin-top:20px">Lemon Ear v1.7・${lessons.length} 課・${cards.length} 張單字卡</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.8・${lessons.length} 課・${cards.length} 張單字卡</p></div>`;
   $("#sRel").onclick=async()=>{settings.relay=$("#sRelay").value.trim().replace(/\/+$/,"");saveSettings();const m=$("#sRelMsg");m.style.color="";
     if(!settings.relay){m.textContent="已清除";return}m.textContent="測試中…";
     try{const r=await fetch(settings.relay+"/ping");const j=await r.json();if(!j.ok)throw new Error("not relay");m.style.color="var(--green)";m.textContent="可以用！"}

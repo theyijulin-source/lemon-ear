@@ -140,6 +140,7 @@ async function showWord(el){
   const panel=$("#panel");const wide=panel&&getComputedStyle(panel.parentNode).display!=="none";
   const paint=()=>{const h=tipHtml(w,sentIdx);if(wide){panel.innerHTML=h;bindTip(panel,w,sentIdx);tip.hidden=true}else{tip.innerHTML=h;bindTip(tip,w,sentIdx);placeTip(el)}};
   paint();
+  if(!w.zh){const z=await zhDict(w.surf);if(tipEl!==el)return;if(z){w.zh=z.zh;if(!w.ready||w.src==="dict")w.head=z.lemma;w.zhDict=true;if(!w.ready)w.src="dict";paint()}}
   if(!w.ready||!w.ipa){const d=await dict(w.surf);if(tipEl!==el)return;if(d){if(!w.ready){w.head=d.lemma||w.head;w.note=d.def}w.ipa=w.ipa||d.ipa;w.pos=w.pos||d.pos;w.ex=w.ex||d.ex}w.ready=true;paint()}
 }
 function bindTip(root,w,sentIdx){

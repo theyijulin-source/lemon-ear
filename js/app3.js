@@ -349,6 +349,8 @@ function viewAddMag(){
     catch(e){timed=estimateTiming(sents,st.dur);timing="estimated"}
     const l={format:"english-listening-lesson",version:1,id,category:$("#fCat").value,issue:$("#fIssue").value,date:$("#fDate").value,title,audio,explainAudio:st.explain||"",duration:+(st.dur||0).toFixed(2),timing,
       sentences:timed,gloss:{},words:[...(st.link&&isIvy(st.link.host)?st.ivyWords||[]:[]),...parseWordLines($("#fWb")?.value||"","Word Bank")],notes:[],practice:null,source:st.link&&st.link.page||""};
+    for(const w of l.words){if(!w.zh){const z=await zhDict(w.w.replace(/[.…⋯].*$/,"").trim());if(z){w.zh=z.zh;w.dict=true}}}
+    [...new Set(sents.map(s=>s.t).join(" ").toLowerCase().match(/\b[a-z]/g)||[])].forEach(c=>zhShard(c));
     lessons.push(l);if(!saveLessons()){lessons.pop();btn.disabled=false;return}
     toast(timing==="estimated"?"建好了！句子時間是估計的":"建好了！");go(`#/lesson/${encodeURIComponent(id)}/listen`);
   };
@@ -375,12 +377,12 @@ function viewAddBook(){
   const draw=()=>{if(!$("#bPrev"))return;$("#bCount").textContent=items.length?`預覽・${items.length} 個字`:"預覽";
     $("#bPrev").innerHTML=items.length?items.map(w=>`<li><span><span class="en" style="font-size:17px;font-weight:600">${esc(w.w)}</span> <span class="small muted">${w.ipa?"["+esc(w.ipa)+"]":""}</span>　${w.zh?esc(w.zh):'<span class="miss-zh">缺中文</span>'}${findCard(w.w)?' <span class="small muted">（已經有這張卡）</span>':""}</span>${w.def?`<span class="small muted">${esc(w.def)}</span>`:w.looking?'<span class="small muted">查字典中…</span>':""}</li>`).join(""):'<li class="muted small">貼上單字後會出現在這裡</li>'};
   $("#bList").oninput=()=>{clearTimeout(timer);timer=setTimeout(async()=>{const my=++gen;items=parseWordLines($("#bList").value,"").map(w=>({...w,looking:true}));draw();
-    for(const w of items){if(my!==gen)return;const d=await dict(w.w);if(my!==gen)return;w.looking=false;if(d){w.ipa=w.ipa||d.ipa;w.pos=w.pos||d.pos;w.def=d.def;w.ex=d.ex||""}draw()}},600)};
+    for(const w of items){if(my!==gen)return;if(!w.zh){const z=await zhDict(w.w);if(my!==gen)return;if(z){w.zh=z.zh;w.zhDict=true;draw()}}const d=await dict(w.w);if(my!==gen)return;w.looking=false;if(d){w.ipa=w.ipa||d.ipa;w.pos=w.pos||d.pos;w.def=d.def;w.ex=d.ex||""}draw()}},600)};
   $("#bGo").onclick=()=>{
     if(sel.value==="__new"||!sel.value){askBook();if(sel.value==="__new"||!sel.value)return}
     if(!items.length){toast("先貼上單字");return}
     const book=sel.value,unit=$("#bUnit").value.trim();let n=0;
-    items.forEach(w=>{if(findCard(w.w))return;addCard({w:w.w,pos:w.pos||"",ipa:w.ipa||"",zh:w.zh||"",def:w.def||"",ex:w.ex||"",tag:"",src:w.zh?"":"dict",kind:"book",book,unit});n++});
+    items.forEach(w=>{if(findCard(w.w))return;addCard({w:w.w,pos:w.pos||"",ipa:w.ipa||"",zh:w.zh||"",def:w.def||"",ex:w.ex||"",tag:"",src:w.zh&&!w.zhDict?"":"dict",kind:"book",book,unit});n++});
     toast(`加入了 ${n} 張單字卡${items.length-n?`（${items.length-n} 張本來就有）`:""}`);go("#/cards/"+encodeURIComponent(book));
   };
 }
@@ -419,7 +421,7 @@ function viewSettings(){
    </div>
    <h2 class="sec">單字卡</h2>
    <div class="box srow"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
-   <p class="note" style="margin-top:20px">Lemon Ear v1.8・${lessons.length} 課・${cards.length} 張單字卡</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.9・${lessons.length} 課・${cards.length} 張單字卡</p></div>`;
   $("#sRel").onclick=async()=>{settings.relay=$("#sRelay").value.trim().replace(/\/+$/,"");saveSettings();const m=$("#sRelMsg");m.style.color="";
     if(!settings.relay){m.textContent="已清除";return}m.textContent="測試中…";
     try{const r=await fetch(settings.relay+"/ping");const j=await r.json();if(!j.ok)throw new Error("not relay");m.style.color="var(--green)";m.textContent="可以用！"}

@@ -97,7 +97,7 @@ function tts(t){
   setTimeout(()=>{try{s.resume();s.speak(u)}catch(e){}},60);
 }
 const AITAG='<span class="aitag" title="這段是 AI 補充的，不是雜誌原文">AI 補充</span>';
-const DICTTAG='<span class="aitag" title="來自免費線上英英字典">線上字典</span>';
+const DICTTAG='<span class="aitag" title="來自免費字典（中文：ECDICT 英漢字典；英文解釋：線上英英字典）">字典</span>';
 const srcTag=s=>s==="ai"?AITAG:s==="dict"?DICTTAG:"";
 const ICON={
  rep:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/></svg>',
@@ -181,7 +181,20 @@ async function dict(word){
   }
   dictCache[w]=null;DB.set("dict",dictCache);return null;
 }
-async function fillFromDict(c){const d=await dict(c.w);if(!d)return;let ch=false;for(const k of ["ipa","pos","def"]){if(!c[k]&&d[k]){c[k]=d[k];ch=true;if(k==="def")c.defSrc="dict"}}if(!c.ex&&d.ex){c.ex=d.ex;ch=true}if(ch)saveCards()}
+/* free English→Chinese dictionary, bundled with the app (ECDICT, MIT license), one file per first letter */
+const zhShards={};
+function zhShard(ch){ch=/[a-z]/.test(ch)?ch:"_";if(!zhShards[ch])zhShards[ch]=fetch(`dict/zh/${ch}.json`).then(r=>r.ok?r.json():{}).catch(()=>{delete zhShards[ch];return {}});return zhShards[ch]}
+async function zhDict(word){
+  const w=String(word||"").toLowerCase().replace(/’/g,"'").trim();if(!w||!/^[a-z]/.test(w))return null;
+  const tries=[w];if(w.endsWith("'s"))tries.push(w.slice(0,-2));if(w.endsWith("ies"))tries.push(w.slice(0,-3)+"y");if(w.endsWith("es"))tries.push(w.slice(0,-2));if(w.endsWith("s"))tries.push(w.slice(0,-1));
+  if(w.endsWith("ied"))tries.push(w.slice(0,-3)+"y");if(w.endsWith("ed")){tries.push(w.slice(0,-2));tries.push(w.slice(0,-1));tries.push(w.slice(0,-3))}if(w.endsWith("ing")){tries.push(w.slice(0,-3));tries.push(w.slice(0,-3)+"e");tries.push(w.slice(0,-4))}
+  if(w.endsWith("ly"))tries.push(w.slice(0,-2));if(w.endsWith("er"))tries.push(w.slice(0,-2));if(w.endsWith("est"))tries.push(w.slice(0,-3));
+  for(const t of tries){if(!t)continue;const d=await zhShard(t[0]);let v=d[t];
+    if(typeof v==="string"&&v[0]==="="){const l=v.slice(1);v=(await zhShard(l[0]))[l];if(Array.isArray(v))return {lemma:l,ipa:v[0],zh:v[1]};continue}
+    if(Array.isArray(v))return {lemma:t,ipa:v[0],zh:v[1]}}
+  return null;
+}
+async function fillFromDict(c){if(!c.zh){const z=await zhDict(c.w);if(z){c.zh=z.zh;c.zhSrc="dict";saveCards()}}const d=await dict(c.w);if(!d)return;let ch=false;for(const k of ["ipa","pos","def"]){if(!c[k]&&d[k]){c[k]=d[k];ch=true;if(k==="def")c.defSrc="dict"}}if(!c.ex&&d.ex){c.ex=d.ex;ch=true}if(ch)saveCards()}
 
 /* ========== router ========== */
 let cleanup=null;

@@ -1,6 +1,7 @@
 # Lesson content, audio and backups stay on each person's own device. Never commit them.
 *.json
 !manifest.webmanifest
+!dict/zh/*.json
 *.mp3
 *.m4a
 *.wav

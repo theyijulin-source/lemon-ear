@@ -424,7 +424,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.12.1${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.12.2${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});
@@ -457,6 +457,24 @@ if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catc
 if("speechSynthesis" in window)speechSynthesis.getVoices();
 {const b=document.getElementById("brandM");if(b)b.innerHTML=mascot(30)}
 render();
+/* first visit on a phone: how to add Lemon Ear to the home screen */
+function installTip(){
+  const ua=navigator.userAgent,ios=/iPhone|iPad|iPod/.test(ua)||(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1),android=/Android/.test(ua);
+  const standalone=navigator.standalone||(window.matchMedia&&matchMedia("(display-mode: standalone)").matches);
+  if(settings.a2hsTip||standalone||!(ios||android))return;
+  const share=`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px" aria-label="分享"><path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>`;
+  const steps=ios?`<ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px"><li>點 Safari 下方的分享按鈕 ${share}（Chrome 在網址列右邊）</li><li>往下滑，選「加入主畫面」</li><li>右上角按「新增」</li></ol>`
+    :`<ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px"><li>點 Chrome 右上角的 ⋮ 選單</li><li>選「加到主畫面」或「安裝應用程式」</li><li>按「新增」或「安裝」</li></ol>`;
+  const ov=document.createElement("div");ov.className="modal";ov.setAttribute("role","dialog");ov.setAttribute("aria-modal","true");ov.setAttribute("aria-labelledby","iT");
+  ov.innerHTML=`<div class="sheet"><div style="display:flex;align-items:center;gap:10px">${mascot(44,"hi")}<b id="iT" style="font-size:19px">把 Lemon Ear 放到手機桌面</b></div>
+   <div style="font-size:14px;line-height:1.6">加到主畫面後，點圖示就能直接打開，畫面比較大，用起來就像一般 App。</div>
+   <div style="font-size:14px;line-height:1.6">${steps}</div>
+   <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="iOk">知道了</button></div></div>`;
+  document.body.appendChild(ov);
+  const done=()=>{settings.a2hsTip=true;saveSettings();ov.remove()};
+  ov.querySelector("#iOk").onclick=done;ov.onclick=e=>{if(e.target===ov)done()};
+}
+setTimeout(installTip,400);
 if("serviceWorker" in navigator&&location.protocol==="https:"){
   const hadSW=!!navigator.serviceWorker.controller;let reloaded=false;
   navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadSW&&!reloaded){reloaded=true;location.reload()}});

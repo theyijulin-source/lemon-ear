@@ -2,7 +2,7 @@
    Only the app's own files are cached. Lesson audio, dictionary lookups and fonts
    come from other sites and always go straight to the network. */
 const IS_BETA = /\/beta\/$/.test(new URL(self.registration.scope).pathname);
-const VERSION = (IS_BETA ? "beta-" : "") + "lemon-ear-v18";
+const VERSION = (IS_BETA ? "beta-" : "") + "lemon-ear-v19";
 const SHELL = [
   "./", "index.html", "css/app.css", "js/app1.js", "js/app2.js", "js/app3.js",
   "manifest.webmanifest", "icons/favicon.svg", "icons/apple-touch-icon.png",

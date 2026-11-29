@@ -248,6 +248,7 @@ function viewHome(){
   V().innerHTML=`<div class="wrap"><div class="home"><div>
    <header class="page-h"><span class="small muted">${d.getMonth()+1} 月 ${d.getDate()} 日・週${WK[d.getDay()]}</span><h1 class="brandh">${mascot(36)}Lemon Ear</h1></header>
    ${sk?`<div class="streak mob">${mascot(30)}<span>連續學習 <b>${sk}</b> 天，繼續加油！</span></div>`:""}
+   ${backupDue()?`<div class="warn" id="bkWarn" style="margin-top:12px;align-items:center">${ICON.shield}<span style="flex:1">${backupDue()>=999?"還沒備份過課程":`已經 ${backupDue()} 天沒備份了`}，資料只存在這台裝置。</span><button class="btn" id="bkNow" style="padding:6px 14px">備份</button><button class="icon" id="bkLater" aria-label="今天先不要" style="width:30px;height:30px">${ICON.close}</button></div>`:""}
    ${todayCard}
    <div class="chips" style="margin-top:14px" role="group" aria-label="分類">${["全部",...cats,...books].map(c=>`<button class="chip ${c===homeFilter?"on":""}" data-f="${esc(c)}">${esc(c)}</button>`).join("")}</div>
    ${list}
@@ -259,6 +260,8 @@ function viewHome(){
   <a class="btn fab" href="#/add">＋ 新增課程</a>`;
   $$("[data-f]").forEach(b=>b.onclick=()=>{homeFilter=b.dataset.f;viewHome()});
   const hi=$("#hImp");if(hi)hi.onclick=importLessons;
+  const bn=$("#bkNow");if(bn)bn.onclick=async()=>{if(await doBackup())viewHome()};
+  const bl=$("#bkLater");if(bl)bl.onclick=()=>{settings.backupSnooze=today();saveSettings();$("#bkWarn").remove()};
 }
 route(/^\/$/,viewHome,{nav:"home"});
 
@@ -277,6 +280,16 @@ async function importLessons(){
   render();
 }
 function exportLesson(l){const o=Object.assign({},l,{format:"english-listening-lesson",version:1,myCards:cards.filter(c=>c.lessonId===l.id).map(c=>c.w)});download(`lesson-${(l.date||"")}-${l.title.replace(/[^\w一-鿿-]+/g,"-").slice(0,40)}.json`,o)}
+/* Backup: on phones, open the share sheet so the file can go to Files / iCloud; elsewhere, download it. */
+async function doBackup(){
+  const name=`lemon-ear-backup-${today()}.json`;const text=JSON.stringify(backupObj(),null,1);
+  let ok=false;
+  try{const f=new File([text],name,{type:"application/json"});
+    if(navigator.canShare&&navigator.canShare({files:[f]})&&/iPhone|iPad|Android/i.test(navigator.userAgent)){await navigator.share({files:[f],title:"Lemon Ear 備份"});ok=true}}
+  catch(e){if(e&&e.name==="AbortError"){toast("沒有備份");return false}}
+  if(!ok){download(name,JSON.parse(text));ok=true}
+  settings.lastBackup=new Date().toISOString();saveSettings();toast("備份好了");return true}
+function backupDue(){const lb=settings.lastBackup;if(!lessons.length)return 0;const n=lb?daysBetween(lb.slice(0,10),today()):999;if(n<=7)return 0;if(settings.backupSnooze===today())return 0;return n}
 function backupObj(){return {format:"english-listening-backup",version:1,at:new Date().toISOString(),lessons,cards,settings,prog,log:actLog}}
 async function restoreBackup(o){
   if(!o||o.format!=="english-listening-backup"){toast("這不是備份檔");return}

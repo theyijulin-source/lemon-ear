@@ -180,6 +180,26 @@ function parseLink(text){
   return {page:text,origin:u.origin,host:u.hostname,seg,id};
 }
 function isIvy(h){return /(^|\.)ivy\.com\.tw$/i.test(h||"")}
+async function relayOk(u){try{const r=await fetch(u+"/ping");const j=await r.json();return !!j.ok}catch(e){return false}}
+/* Asks for the relay address the first time an Ivy link is pasted. Resolves true once a working address is saved. */
+let relayAsk=null;
+function askRelay(){return relayAsk||(relayAsk=new Promise(res=>{
+  const ov=document.createElement("div");ov.className="modal";ov.setAttribute("role","dialog");ov.setAttribute("aria-modal","true");ov.setAttribute("aria-labelledby","mT");
+  ov.innerHTML=`<div class="sheet"><b id="mT" style="font-size:18px">這是常春藤的網址</b>
+   <span class="small muted">常春藤的網站要透過你自己的中繼站才讀得到。請貼上你在 Cloudflare 架好的中繼站網址，只要填一次，之後會記住。</span>
+   <label class="field">中繼站網址<input type="url" id="mRelay" placeholder="https://lemon-ear-relay.你的名稱.workers.dev" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+   <span class="small" id="mMsg"></span>
+   <div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" id="mLater">先不要</button><button class="btn" id="mSave">儲存並繼續</button></div></div>`;
+  document.body.appendChild(ov);const inp=ov.querySelector("#mRelay");setTimeout(()=>inp.focus(),50);
+  const end=v=>{ov.remove();res(v)};
+  ov.querySelector("#mLater").onclick=()=>end(false);ov.onclick=e=>{if(e.target===ov)end(false)};
+  ov.querySelector("#mSave").onclick=async()=>{const u=inp.value.trim().replace(/\/+$/,"");const m=ov.querySelector("#mMsg");
+    if(!/^https:\/\//.test(u)){m.style.color="var(--err)";m.textContent="請貼 https:// 開頭的網址";return}
+    m.style.color="";m.textContent="測試中…";
+    if(!await relayOk(u)){m.style.color="var(--err)";m.textContent="連不上這個中繼站，請確認網址，或確認程式碼已經 Deploy";return}
+    settings.relay=u;saveSettings();toast("中繼站設定好了");end(true)};
+  inp.onkeydown=e=>{if(e.key==="Enter")ov.querySelector("#mSave").click()};
+}).finally(()=>{relayAsk=null}))}
 function relayBase(){return (settings.relay||"").trim().replace(/\/+$/,"")}
 function relayAudio(u){return /^https:\/\/media\.ivy(fly)?\.com\.tw\//i.test(u||"")&&relayBase()?`${relayBase()}/audio?url=${encodeURIComponent(u)}`:u}
 async function relayPage(page){const r=await fetch(`${relayBase()}/page?url=${encodeURIComponent(page)}`);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j}
@@ -286,7 +306,7 @@ function viewAddMag(){
   const resolveIvy=async k=>{
     if(st.ivyPage===k.page&&st.audio)return;st.ivyPage="";
     st.audio="";st.explain="";
-    if(!relayBase()){setSt("常春藤的網址要透過中繼站","請先到「設定 → 常春藤中繼站」填入網址。或把 QR code 和課本照片傳給 Claude 做成課程檔");return}
+    if(!relayBase()){setSt("常春藤的網址要透過中繼站","");if(!await askRelay()){setSt("常春藤的網址要透過中繼站","之後可以到「設定 → 常春藤中繼站」填入網址");return}}
     setSt("透過中繼站找原音中…","");
     let j;try{j=await relayPage(k.page)}catch(e){setSt("中繼站讀不到這一頁",String(e.message||e));return}
     if(!j.audio||!j.audio.length){setSt("這一頁找不到音檔","可能是訂閱限定的文章，或不是課程頁");return}
@@ -408,31 +428,31 @@ function viewSettings(){
     <div class="srow"><span class="t"><b>匯出全部資料</b><span style="${old?"color:var(--err)":""}">${lb?`上次備份：${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><button class="btn" id="sBak">備份</button></div>
     <button class="srow" id="sRes"><span class="t"><b>從備份還原</b><span>換手機、或手機和電腦之間搬資料時用</span></span></button>
    </div>
-   <h2 class="sec">常春藤中繼站</h2>
-   <div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px">
+   <details class="box fold"><summary><b>常春藤中繼站</b><span class="small ${settings.relay?"okc":"muted"}">${settings.relay?"已設定":"未設定"}</span></summary>
+   <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:10px">
     <span class="small muted">常春藤的網站不讓其他網站讀它的網頁。填入你在 Cloudflare 架好的中繼站網址，貼常春藤的 QR 網址時就能自動找到音檔、對好每句時間。</span>
     <label class="field">中繼站網址<input type="url" id="sRelay" value="${esc(settings.relay||"")}" placeholder="https://lemon-ear-relay.你的名稱.workers.dev" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sRel">儲存並測試</button><span class="small" id="sRelMsg"></span></div>
-   </div>
-   <h2 class="sec">Google Drive 音檔</h2>
-   <div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px">
+   </div></details>
+   <details class="box fold"><summary><b>Google Drive 音檔</b><span class="small ${settings.driveKey&&settings.driveFolder?"okc":"muted"}">${settings.driveKey&&settings.driveFolder?"已設定":"未設定"}</span></summary>
+   <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:10px">
     <span class="small muted">書本音檔放在自己的 Google Drive，資料夾設成「知道連結的任何人可檢視」，再填入你申請的 API 金鑰。金鑰只存在這台裝置。</span>
     <label class="field">API 金鑰<input type="text" id="sKey" value="${esc(settings.driveKey||"")}" placeholder="AIza…" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
     <label class="field">音檔資料夾連結<input type="url" id="sFolder" value="${esc(settings.driveFolder||"")}" placeholder="https://drive.google.com/drive/folders/…" autocapitalize="off" autocomplete="off"></label>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sDrv">儲存並測試</button><span class="small" id="sDrvMsg"></span></div>
-   </div>
+   </div></details>
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.12${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.13${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});
     toast("複製好了");setTimeout(()=>location.reload(),600)};
   $("#sRel").onclick=async()=>{settings.relay=$("#sRelay").value.trim().replace(/\/+$/,"");saveSettings();const m=$("#sRelMsg");m.style.color="";
     if(!settings.relay){m.textContent="已清除";return}m.textContent="測試中…";
-    try{const r=await fetch(settings.relay+"/ping");const j=await r.json();if(!j.ok)throw new Error("not relay");m.style.color="var(--green)";m.textContent="可以用！"}
-    catch(e){m.style.color="var(--err)";m.textContent="連不上中繼站，請確認網址是 https:// 開頭的 workers.dev 網址"}};
+    if(await relayOk(settings.relay)){m.style.color="var(--green)";m.textContent="可以用！"}
+    else{m.style.color="var(--err)";m.textContent="連不上中繼站，請確認網址是 https:// 開頭的 workers.dev 網址"}};
   $("#sDrv").onclick=async()=>{settings.driveKey=$("#sKey").value.trim();settings.driveFolder=$("#sFolder").value.trim();saveSettings();
     const m=$("#sDrvMsg");m.style.color="";m.textContent="測試中…";const id=driveId(settings.driveFolder);
     if(!settings.driveKey){m.textContent="已儲存（沒有金鑰）";return}if(!id){m.textContent="已儲存金鑰。資料夾連結看不懂，請貼 Google Drive 資料夾的分享連結";return}

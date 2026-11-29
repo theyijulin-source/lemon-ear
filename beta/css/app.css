@@ -252,3 +252,14 @@ html:not(.f-cards) [data-addcard],html:not(.f-cards) [data-rmcard],html:not(.f-c
 html:not(.f-cards) #added,html:not(.f-cards) a[href="#/add/book"],html:not(.f-cards) .fc,html:not(.f-cards) .okc.kc{display:none!important}
 /* test site badge */
 html.beta body::after{content:"測試站";position:fixed;top:calc(env(safe-area-inset-top) + 2px);left:50%;transform:translateX(-50%);z-index:99;background:#E5484D;color:#fff;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;pointer-events:none}
+
+/* settings sections that fold */
+details.fold{margin-top:14px;padding:0}
+details.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:8px;padding:14px}
+details.fold>summary::-webkit-details-marker{display:none}
+details.fold>summary b{flex:1;font-size:15px}
+details.fold>summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);margin:0 4px 4px 2px;transition:transform .15s}
+details.fold[open]>summary::after{transform:rotate(-135deg);margin:4px 4px 0 2px}
+/* pop-up window */
+.modal{position:fixed;inset:0;z-index:100;background:rgba(20,28,40,.45);display:flex;align-items:center;justify-content:center;padding:16px}
+.modal .sheet{background:var(--paper);color:var(--text);border-radius:16px;padding:20px;width:100%;max-width:420px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 40px rgba(0,0,0,.25)}

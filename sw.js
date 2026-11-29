@@ -1,7 +1,7 @@
 /* Lemon Ear service worker: keeps the app itself available offline.
    Only the app's own files are cached. Lesson audio, dictionary lookups and fonts
    come from other sites and always go straight to the network. */
-const VERSION = "lemon-ear-v5";
+const VERSION = "lemon-ear-v6";
 const SHELL = [
   "./", "index.html", "css/app.css", "js/app1.js", "js/app2.js", "js/app3.js",
   "manifest.webmanifest", "icons/favicon.svg", "icons/apple-touch-icon.png",
@@ -25,9 +25,9 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
-  // Network first, so a new version shows up on the next open; cached copy when offline.
+  // Network first (and past the browser cache), so a new version shows up on the next open; cached copy when offline.
   e.respondWith(
-    fetch(req)
+    fetch(req, { cache: "no-cache" })
       .then(res => {
         if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
         return res;

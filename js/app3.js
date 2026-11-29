@@ -343,7 +343,7 @@ function viewSettings(){
    </div>
    <h2 class="sec">單字卡</h2>
    <div class="box srow"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
-   <p class="note" style="margin-top:20px">Lemon Ear v1・${lessons.length} 課・${cards.length} 張單字卡</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.6・${lessons.length} 課・${cards.length} 張單字卡</p></div>`;
   $("#sRel").onclick=async()=>{settings.relay=$("#sRelay").value.trim().replace(/\/+$/,"");saveSettings();const m=$("#sRelMsg");m.style.color="";
     if(!settings.relay){m.textContent="已清除";return}m.textContent="測試中…";
     try{const r=await fetch(settings.relay+"/ping");const j=await r.json();if(!j.ok)throw new Error("not relay");m.style.color="var(--green)";m.textContent="可以用！"}
@@ -372,4 +372,8 @@ if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catc
 if("speechSynthesis" in window)speechSynthesis.getVoices();
 {const b=document.getElementById("brandM");if(b)b.innerHTML=mascot(30)}
 render();
-if("serviceWorker" in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+if("serviceWorker" in navigator&&location.protocol==="https:"){
+  const hadSW=!!navigator.serviceWorker.controller;let reloaded=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(hadSW&&!reloaded){reloaded=true;location.reload()}});
+  navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update().catch(()=>{});document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")r.update().catch(()=>{})})}).catch(()=>{});
+}

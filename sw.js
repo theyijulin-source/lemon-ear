@@ -1,7 +1,7 @@
 /* Lemon Ear service worker: keeps the app itself available offline.
    Only the app's own files are cached. Lesson audio, dictionary lookups and fonts
    come from other sites and always go straight to the network. */
-const VERSION = "lemon-ear-v1";
+const VERSION = "lemon-ear-v2";
 const SHELL = [
   "./", "index.html", "css/app.css", "js/app1.js", "js/app2.js", "js/app3.js",
   "manifest.webmanifest", "icons/favicon.svg", "icons/apple-touch-icon.png",

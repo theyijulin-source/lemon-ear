@@ -29,8 +29,29 @@ const blobUrls={};
 async function audioSrc(u){
   if(!u)return "";
   if(u.startsWith("idb:")){if(blobUrls[u])return blobUrls[u];const b=await IDB.get(u.slice(4)).catch(()=>null);if(!b)return "";return blobUrls[u]=URL.createObjectURL(b)}
+  if(u.startsWith("gdrive:"))return driveUrl(u.slice(7));
   return u;
 }
+/* ========== Google Drive audio ========== */
+const DRIVE="https://www.googleapis.com/drive/v3/files";
+function driveUrl(id){return settings.driveKey?`${DRIVE}/${encodeURIComponent(id)}?alt=media&key=${encodeURIComponent(settings.driveKey)}`:""}
+function driveId(text){text=(text||"").trim();if(!text)return "";
+  const m=text.match(/\/folders\/([\w-]{10,})/)||text.match(/\/file\/d\/([\w-]{10,})/)||text.match(/[?&]id=([\w-]{10,})/);
+  if(m)return m[1];return /^[\w-]{10,}$/.test(text)?text:""}
+async function driveList(folder){
+  if(!settings.driveKey)throw new Error("nokey");
+  const out=[];let tok="";
+  do{const q=encodeURIComponent(`'${folder}' in parents and trashed=false`);
+    const r=await fetch(`${DRIVE}?q=${q}&fields=nextPageToken,files(id,name,mimeType,size)&orderBy=folder,name&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true&key=${encodeURIComponent(settings.driveKey)}${tok?"&pageToken="+tok:""}`);
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok)throw new Error((j.error&&j.error.message)||("HTTP "+r.status));
+    out.push(...(j.files||[]));tok=j.nextPageToken||"";}while(tok);
+  return out.filter(f=>f.mimeType==="application/vnd.google-apps.folder"||/^audio\//.test(f.mimeType)||/\.(mp3|m4a|aac|wav|ogg)$/i.test(f.name))}
+function driveErr(e){const m=String(e&&e.message||e);
+  if(m==="nokey")return "還沒有 Google Drive 金鑰，請先到「設定」填入";
+  if(/not found/i.test(m))return "找不到這個資料夾，請確認分享設成「知道連結的任何人」";
+  if(/API key|referer|blocked|PERMISSION_DENIED|forbidden|has not been used|disabled/i.test(m))return "金鑰不能用：請確認已啟用 Google Drive API，且網站限制有加上這個網址";
+  return "讀不到 Google Drive："+m}
 
 /* ========== themes ========== */
 const THEMES={

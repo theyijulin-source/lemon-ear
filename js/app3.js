@@ -184,7 +184,8 @@ function viewAddMag(){
   V().innerHTML=`<div class="wrap" style="max-width:640px">${addHeader("mag")}
    <section class="step"><h2><b>1</b>掃 QR code</h2>
     <div class="box qrbox"><div class="ic">${ICON.qr}</div><div style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0"><b id="qSt" style="font-size:14px">還沒有音檔</b><span class="small muted" id="qSub">掃雜誌上的 QR code，或貼上網址</span></div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="qCam">掃描 QR</button><button class="ghost" id="qPic">從相片讀</button><button class="ghost" id="qFile">選手機裡的音檔</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="qCam">掃描 QR</button><button class="ghost" id="qPic">從相片讀</button><button class="ghost" id="qFile">選手機裡的音檔</button><button class="ghost" id="qDrv">從 Google Drive 選</button></div>
+    <div class="box" id="drvBox" hidden style="padding:12px;display:flex;flex-direction:column;gap:8px"><div class="small muted" id="drvPath"></div><div class="list" id="drvList" style="max-height:300px;overflow:auto"></div></div>
     <label class="field">或貼上 QR 網址<input type="url" id="qUrl" placeholder="https://…" autocapitalize="off" autocomplete="off"></label>
    </section>
    <section class="step"><h2><b>2</b>課程資訊</h2>
@@ -217,11 +218,26 @@ function viewAddMag(){
         setSt("已讀到原音",`朗讀 ${fmt(d)}${st.exDur?"・講解 "+fmt(st.exDur):"・沒有講解"}`,true);return}}
     st.audio="";setSt("讀不到原音","請確認「期別」選對月份，或改選手機裡的音檔");
   };
-  const useLink=t=>{st.link=parseLink(t);st.local=null;$("#qUrl").value=t||"";resolve()};
+  const useLink=t=>{st.link=parseLink(t);st.local=null;st.gid=null;$("#qUrl").value=t||"";resolve()};
   $("#qCam").onclick=async()=>{const r=await scanFromCamera();if(r)useLink(r)};
   $("#qPic").onclick=async()=>{const r=await scanFromPhoto();if(r)useLink(r)};
   $("#qUrl").onchange=()=>useLink($("#qUrl").value);
-  $("#qFile").onclick=async()=>{const [f]=await pickFiles("audio/*,.mp3,.m4a");if(!f)return;st.local=f;const u=URL.createObjectURL(f);st.dur=await probe(u);st.audio=u;st.explain="";setSt(st.dur?"已選好音檔":"讀不到這個音檔",`${f.name}${st.dur?"・"+fmt(st.dur):""}`,!!st.dur);if(!$("#fTitle").value)$("#fTitle").value=f.name.replace(/\.\w+$/,"")};
+  $("#qFile").onclick=async()=>{const [f]=await pickFiles("audio/*,.mp3,.m4a");if(!f)return;st.local=f;st.gid=null;const u=URL.createObjectURL(f);st.dur=await probe(u);st.audio=u;st.explain="";setSt(st.dur?"已選好音檔":"讀不到這個音檔",`${f.name}${st.dur?"・"+fmt(st.dur):""}`,!!st.dur);if(!$("#fTitle").value)$("#fTitle").value=f.name.replace(/\.\w+$/,"")};
+  const drvStack=[];
+  const drvOpen=async(id,name,push)=>{const box=$("#drvBox");box.hidden=false;$("#drvList").innerHTML='<span class="small muted">讀取中…</span>';
+    if(push!==false)drvStack.push({id,name});
+    $("#drvPath").innerHTML=(drvStack.length>1?'<button class="mini" id="drvUp">← 上一層</button> ':"")+esc(drvStack.map(x=>x.name).join(" / "));
+    const up=$("#drvUp");if(up)up.onclick=()=>{drvStack.length=drvStack.length-1;const p=drvStack[drvStack.length-1];drvOpen(p.id,p.name,false)};
+    try{const fs=await driveList(id);if(!$("#drvList"))return;
+      $("#drvList").innerHTML=fs.length?fs.map(f=>`<button class="srow" data-gid="${esc(f.id)}" data-gname="${esc(f.name)}" data-gdir="${f.mimeType.endsWith("folder")?1:""}" style="padding:10px 4px"><span class="t"><b style="font-size:14px">${f.mimeType.endsWith("folder")?"📁 ":"🎧 "}${esc(f.name)}</b></span></button>`).join(""):'<span class="small muted">這個資料夾裡沒有音檔</span>';
+      $$("#drvList [data-gid]").forEach(b=>b.onclick=async()=>{const g=b.dataset.gid,n=b.dataset.gname;if(b.dataset.gdir){drvOpen(g,n);return}
+        st.local=null;st.link=null;st.explain="";st.gid=g;setSt("檢查音檔中…",n);const u=driveUrl(g);st.dur=await probe(u,20000);st.audio=st.dur?u:"";
+        setSt(st.dur?"已選好 Drive 音檔":"讀不到這個音檔",st.dur?`${n}・${fmt(st.dur)}`:"請確認資料夾分享設成「知道連結的任何人」",!!st.dur);
+        if(st.dur){$("#drvBox").hidden=true;if(!$("#fTitle").value)$("#fTitle").value=n.replace(/\.\w+$/,"")}})}
+    catch(e){if($("#drvList"))$("#drvList").innerHTML=`<span class="small" style="color:var(--err)">${esc(driveErr(e))}</span>`}};
+  $("#qDrv").onclick=()=>{const id=driveId(settings.driveFolder);
+    if(!settings.driveKey||!id){toast("先到「設定」填 Google Drive 金鑰和資料夾連結");return}
+    drvStack.length=0;drvOpen(id,"我的音檔")};
   $("#fIssue").onchange=()=>{if(st.link&&st.link.id)resolve()};
   $("#fCat").onchange=()=>{if($("#fCat").value==="__new"){const n=(prompt("新分類的名稱（例如：大家說英語）")||"").trim();if(n){if(!settings.categories.includes(n)){settings.categories.push(n);saveSettings()}const o=document.createElement("option");o.textContent=n;$("#fCat").insertBefore(o,$("#fCat").lastElementChild);$("#fCat").value=n}else $("#fCat").selectedIndex=0}};
   $("#fText").oninput=()=>{const n=splitSentences($("#fText").value).length;$("#fCount").textContent=n?`已切成 ${n} 句`:""};
@@ -232,6 +248,7 @@ function viewAddMag(){
     const btn=$("#fGo");btn.disabled=true;const msg=t=>{$("#fMsg").innerHTML=`<span class="anal">${mascot(44,"listen")}<span>${esc(t)}</span></span>`};
     const id="l-"+uid();let audio=st.audio;
     if(st.local){await IDB.put(id,st.local);audio="idb:"+id}
+    else if(st.gid&&st.audio===driveUrl(st.gid))audio="gdrive:"+st.gid;
     let timed,timing="auto";
     try{timed=await analyzeTiming(st.local?URL.createObjectURL(st.local):st.audio,sents,t=>msg("正在對每句的時間："+t))}
     catch(e){timed=estimateTiming(sents,st.dur);timing="estimated"}
@@ -292,9 +309,21 @@ function viewSettings(){
     <div class="srow"><span class="t"><b>匯出全部資料</b><span style="${old?"color:var(--err)":""}">${lb?`上次備份：${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><button class="btn" id="sBak">備份</button></div>
     <button class="srow" id="sRes"><span class="t"><b>從備份還原</b><span>換手機、或手機和電腦之間搬資料時用</span></span></button>
    </div>
+   <h2 class="sec">Google Drive 音檔</h2>
+   <div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px">
+    <span class="small muted">書本音檔放在自己的 Google Drive，資料夾設成「知道連結的任何人可檢視」，再填入你申請的 API 金鑰。金鑰只存在這台裝置。</span>
+    <label class="field">API 金鑰<input type="text" id="sKey" value="${esc(settings.driveKey||"")}" placeholder="AIza…" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+    <label class="field">音檔資料夾連結<input type="url" id="sFolder" value="${esc(settings.driveFolder||"")}" placeholder="https://drive.google.com/drive/folders/…" autocapitalize="off" autocomplete="off"></label>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sDrv">儲存並測試</button><span class="small" id="sDrvMsg"></span></div>
+   </div>
    <h2 class="sec">單字卡</h2>
    <div class="box srow"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    <p class="note" style="margin-top:20px">Lemon Ear v1・${lessons.length} 課・${cards.length} 張單字卡</p></div>`;
+  $("#sDrv").onclick=async()=>{settings.driveKey=$("#sKey").value.trim();settings.driveFolder=$("#sFolder").value.trim();saveSettings();
+    const m=$("#sDrvMsg");m.style.color="";m.textContent="測試中…";const id=driveId(settings.driveFolder);
+    if(!settings.driveKey){m.textContent="已儲存（沒有金鑰）";return}if(!id){m.textContent="已儲存金鑰。資料夾連結看不懂，請貼 Google Drive 資料夾的分享連結";return}
+    try{const fs=await driveList(id);const n=fs.filter(f=>!f.mimeType.endsWith("folder")).length,d=fs.length-n;m.style.color="var(--green)";m.textContent=`可以用！看到 ${n} 個音檔${d?`、${d} 個子資料夾`:""}`}
+    catch(e){m.style.color="var(--err)";m.textContent=driveErr(e)}};
   $$("[data-theme]").forEach(b=>b.onclick=()=>{settings.theme=b.dataset.theme;saveSettings();applyTheme();$$("[data-theme]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
   $("#sImp").onclick=importLessons;
   $("#sExp").onclick=()=>{const l=lessons.find(x=>x.id===$("#sExpL").value);if(l)exportLesson(l)};

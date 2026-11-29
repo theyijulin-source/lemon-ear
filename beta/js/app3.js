@@ -386,12 +386,13 @@ function viewAddMag(){
     <label class="field">或貼上 QR 網址<input type="url" id="qUrl" placeholder="https://…" autocapitalize="off" autocomplete="off"></label>
    </section>
    <section class="step"><h2><b>2</b>課程資訊</h2>
+    <label class="field">標題<input type="text" id="fTitle" placeholder="例如 Agatha Christie (Day 1)"></label>
+    <label class="field">分類<select id="fCat">${cats.map(c=>`<option>${esc(c)}</option>`).join("")}<option value="__new">＋ 新增分類</option></select></label>
     <div class="grid2">
-     <label class="field">分類<select id="fCat">${cats.map(c=>`<option>${esc(c)}</option>`).join("")}<option value="__new">＋ 新增分類</option></select></label>
      <label class="field">期別<input type="month" id="fIssue" value="${ym}"></label>
      <label class="field">日期<input type="date" id="fDate" value="${today()}"></label>
-     <label class="field">標題<input type="text" id="fTitle" placeholder="例如 Agatha Christie (Day 1)"></label>
     </div>
+    <span class="small muted" id="fAuto" hidden></span>
    </section>
    <section class="step"><h2><b>3</b>貼上課文</h2>
     <p class="small muted" style="margin:0">iPhone：用相機對著課文，按「原況文字」選取整段 → 拷貝 → 貼在下面。段落之間空一行。<br>Word Bank、More Information、Focus on Phrases、Usage Tip、Talk About It 可以接在課文後面一起貼，每一區前面放一行標題（例如「Word Bank」），App 會自己分開。跨兩天的文章只要貼這天的段落（雜誌上這天的 QR code 到下一個 QR code 之間）。</p>
@@ -429,7 +430,17 @@ function viewAddMag(){
     if(k.direct){setSt("檢查音檔中…");st.dur=await probe(k.direct);st.audio=st.dur?k.direct:"";setSt(st.dur?"已讀到原音":"讀不到這個音檔",st.dur?`朗讀 ${fmt(st.dur)}`:"請確認網址",!!st.dur);return}
     if(isIvy(k.host)){await resolveIvy(k);return}
     if(!k.id){setSt("看不懂這個網址","請確認是雜誌 QR code 的網址");return}
-    setSt("找原音中…","");const base=$("#fIssue").value||ym;
+    setSt("找原音中…","");
+    if(relayBase()&&/studioclassroom\.soyong\.com\.tw$/i.test(k.host)){
+      try{const j=await relayPage(k.page);
+        if(j&&j.audio&&j.audio.length){const d=await probe(j.audio[0]);
+          if(d){st.audio=j.audio[0];st.dur=d;st.explain=(j.explain||[])[0]||"";st.exDur=st.explain?await probe(st.explain):0;if(!st.exDur)st.explain="";
+            const got=[];if(j.date){$("#fDate").value=j.date;$("#fIssue").value=j.date.slice(0,7);got.push("日期")}if(j.issue&&!j.date){$("#fIssue").value=j.issue}
+            if(j.title){$("#fTitle").value=j.title;got.push("標題")}
+            const sel=$("#fCat"),cat="空中英語教室";if(sel&&[...sel.options].some(o=>o.textContent===cat))sel.value=cat;
+            const a=$("#fAuto");if(a&&got.length){a.hidden=false;a.textContent=`已從 QR 網頁自動填好${got.join("和")}，需要的話可以改`}
+            setSt("已讀到原音",`朗讀 ${fmt(d)}${st.exDur?"・講解 "+fmt(st.exDur):"・沒有講解"}`,true);return}}}
+      catch(e){}}const base=$("#fIssue").value||ym;
     for(const off of [0,-1,1,-2]){const code=issueCode(k.seg,shiftMonth(base,off));
       const a=`${k.origin}/${k.seg}/MP3/${code}/${k.id}.mp3`;const d=await probe(a);
       if(d){st.audio=a;st.dur=d;st.explain=`${k.origin}/${k.seg}/MP3_More/${code}/${k.id}.mp3`;st.exDur=await probe(st.explain);if(!st.exDur)st.explain="";
@@ -557,7 +568,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.19${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.20${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});

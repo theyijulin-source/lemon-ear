@@ -13,7 +13,7 @@
 const APP_ORIGINS = [
   "https://theyijulin-source.github.io",
 ];
-const PAGE_HOSTS = ["www.ivy.com.tw", "ivy.com.tw"];
+const PAGE_HOSTS = ["www.ivy.com.tw", "ivy.com.tw", "studioclassroom.soyong.com.tw"];
 const AUDIO_HOSTS = ["media.ivy.com.tw", "media.ivyfly.com.tw"];
 
 export default {
@@ -46,6 +46,18 @@ export default {
       });
       if (!r.ok) return json({ error: "The magazine site answered " + r.status }, 502, cors);
       const html = await r.text();
+      if (target.hostname === "studioclassroom.soyong.com.tw") {
+        // 空中英語教室: the QR page shows the date, the English title and the read-aloud audio
+        const base = target.origin + "/" + (target.pathname.split("/").filter(Boolean)[0] || "sc") + "/";
+        const src = ((html.match(/<source[^>]+src="([^"]+\.mp3)"/i) || [])[1] || "").replace(/\\/g, "/");
+        const day = (html.match(/class="magazineday"[^>]*>\s*(\d{4})\/(\d{1,2})\/(\d{1,2})/i) || []);
+        const ttl = decode(((html.match(/class="auto-style1"[^>]*>([\s\S]*?)<\/div>/i) || [])[1] || "").replace(/<[^>]+>/g, "")).trim();
+        const audio = src ? [new URL(src, base).toString()] : [];
+        const explain = audio.map(u => u.replace("/MP3/", "/MP3_More/"));
+        const date = day[1] ? `${day[1]}-${day[2].padStart(2, "0")}-${day[3].padStart(2, "0")}` : "";
+        const issue = ((src.match(/SC(\d\d)(\d\d)/) || []).slice(1).join("-")).replace(/^(\d\d)-/, "20$1-");
+        return json({ page: target.toString(), title: ttl, date, issue, audio, explain }, 200, cors);
+      }
       const links = [...new Set(html.match(/https?:\/\/media\.ivy(?:fly)?\.com\.tw\/[^"'\s<>]+\.mp3/g) || [])];
       const audio = links.filter(u => /\/article\//.test(u));
       const explain = links.filter(u => /\/explaination\//.test(u) || /\/explanation\//.test(u));

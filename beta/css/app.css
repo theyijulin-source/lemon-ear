@@ -264,3 +264,8 @@ details.fold[open]>summary::after{transform:rotate(-135deg);margin:4px 4px 0 2px
 .modal{position:fixed;inset:0;z-index:100;background:rgba(20,28,40,.45);display:flex;align-items:center;justify-content:center;padding:16px}
 .modal .sheet{background:var(--paper);color:var(--text);border-radius:16px;padding:20px;width:100%;max-width:420px;display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
 html:not(.f-drive) .fd{display:none!important}
+
+/* iPhone date/month boxes otherwise keep their own width and spill out of the column */
+.field{min-width:0}
+.field input[type=date],.field input[type=month]{-webkit-appearance:none;appearance:none;display:block;box-sizing:border-box;max-width:100%;min-height:42px;text-align:left}
+.field input::-webkit-date-and-time-value{text-align:left}

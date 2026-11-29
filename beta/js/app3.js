@@ -77,15 +77,23 @@ route(/^\/cards\/(.+)$/,f=>viewCards(f),{nav:"cards"});
 function addHeader(kind){return `<div class="topbar" style="border-bottom:1px solid var(--line)"><a class="back" href="#/" aria-label="取消">${ICON.close}</a><h1>新增課程</h1><div class="seg" style="width:140px"><a href="#/add" class="${kind==="mag"?"on":""}">雜誌</a><a href="#/add/book" class="${kind==="book"?"on":""}">書本</a></div></div>`}
 const ABBR=/\b(Mr|Mrs|Ms|Dr|St|Jr|Sr|Prof|Mt|vs|etc|No|Vol|e\.g|i\.e|a\.m|p\.m|U\.S|U\.K)\./gi;
 function splitSentences(text){
-  const paras=text.replace(/\r/g,"").replace(/-\n(?=[a-z])/g,"").split(/\n\s*\n/).map(p=>p.replace(/\s*\n\s*/g," ").replace(/\s+/g," ").trim()).filter(Boolean);
-  const out=[];
+  // drop page furniture Live Text picks up: section labels and dates in capitals, bylines, design credits, line numbers
+  const junk=l=>{const t=l.trim();return /^(by\s+[A-Z]|page design|illustrated by|photo)/i.test(t)||/^\d{1,2}$/.test(t)||(t.length<40&&/[A-Z]/.test(t)&&!/[a-z]/.test(t))};
+  const raw=text.replace(/\r/g,"").replace(/-\n(?=[a-z])/g,"").split(/\n\s*\n/).map(p=>p.split("\n").filter(l=>!junk(l)).join("\n").trim()).filter(Boolean);
+  // a first paragraph whose first line is a Title Case heading is the title (+ subtitle): the recording reads it before the music
+  const titleCase=l=>{const w=(l.match(/[A-Za-z][A-Za-z'’-]*/g)||[]).filter(x=>x.length>3);return w.length>=1&&w.filter(x=>/^[A-Z]/.test(x)).length>=Math.ceil(w.length*0.7)&&!/[.!?]["”]?$/.test(l.trim())&&l.trim().length<80};
+  let title=null;if(raw.length>1&&raw[0].length<200&&titleCase(raw[0].split("\n")[0])){title=raw.shift().split("\n").map(x=>x.trim()).filter(Boolean).map(x=>/[.!?"”]$/.test(x)?x:x+".").join(" ")}
+  // subtitle pasted as its own short paragraph right under the title
+  if(title&&raw.length>1&&raw[0].length<110&&raw[0].split("\n").length<=3&&raw[1].length>raw[0].length)title+=" "+raw.shift().split("\n").map(x=>x.trim()).filter(Boolean).join(" ");
+  const paras=raw.map(p=>p.replace(/\s*\n\s*/g," ").replace(/\s+/g," ").trim()).filter(Boolean);
+  const out=[];if(title)out.push({t:title,p:-1});
   paras.forEach((p,pi)=>{
     const prot=p.replace(ABBR,m=>m.replace(/\./g,"\u2024")).replace(/(\d)\.(\d)/g,"$1\u2024$2");
     const chunks=prot.match(/[^.!?]+(?:[.!?]+["”’)]*|$)/g)||[prot];
     let buf="";
     chunks.forEach((c,i)=>{buf+=c;const nx=chunks[i+1];if(!nx||/^\s*["“‘(]?[A-Z0-9]/.test(nx)){const t=buf.trim().replace(/\u2024/g,".");if(t)out.push({t,p:pi});buf=""}});
   });
-  if(out.length>1&&!/[.!?"”]$/.test(out[0].t)&&out[0].t.length<70&&out[0].p!==out[1].p)out[0].p=-1;
+  if(!title&&out.length>1&&!/[.!?"”]$/.test(out[0].t)&&out[0].t.length<70&&out[0].p!==out[1].p)out[0].p=-1;
   return out;
 }
 function parseWordLines(text,tag){
@@ -576,7 +584,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.21${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.22${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});

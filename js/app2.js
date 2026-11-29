@@ -2,7 +2,7 @@
 /* ========== lesson ========== */
 const au=$("#au"),ex=$("#ex");
 let L=null; // current lesson
-const ENG={on:false,idx:-1,rep:0,timer:null,raf:0,once:false};
+const ENG={on:false,idx:-1,rep:0,timer:null,raf:0,once:false,pauseAfter:false};
 const SS=()=>L.sentences;
 const curRate=()=>+($("#rate")?.value||1);
 const curMode=()=>$("#mode")?.value||"flow";
@@ -50,7 +50,7 @@ function updateBar(){
 async function startAt(i,once=false){
   if(!L)return;
   if(!await loadLessonAudio(L)){toast("找不到這課的音檔");return}
-  span=null;clearTimeout(ENG.timer);ENG.timer=null;ENG.rep=0;ENG.on=true;ENG.once=once;ex.pause();
+  span=null;clearTimeout(ENG.timer);ENG.timer=null;ENG.rep=0;ENG.on=true;ENG.once=once;ENG.pauseAfter=false;ex.pause();
   au.playbackRate=curRate();
   const s=SS()[i];if(!s)return;
   const seekPlay=()=>{au.currentTime=s.s;au.play().catch(()=>{ENG.on=false;setPlayIcon();toast("音檔播不出來，請確認網路連線")})};
@@ -67,11 +67,15 @@ au.addEventListener("ended",()=>{if(ENG.on&&!ENG.timer)onSentEnd()});
 function onSentEnd(){
   const S=SS(),s=S[ENG.idx],mode=curMode(),r=curRate();au.pause();
   if(ENG.once){stopEngine();return}
+  if(ENG.pauseAfter){const n=ENG.idx+1;stopEngine();if(n<S.length)markSent(n,false);return}
   let next=ENG.idx+1,delay,seek=null;
   if(mode==="loop"&&ENG.rep<2){ENG.rep++;next=ENG.idx;seek=s.s;delay=900}
   else if(mode==="shadow"){ENG.rep=0;delay=((s.e-s.s)/r*1.2+0.8)*1000;seek=S[next]?S[next].s:null}
   else{ENG.rep=0;delay=500;if(S[next]&&(mode==="loop"||au.currentTime>S[next].s+0.05))seek=S[next].s}
-  if(next>=S.length){finishLesson();return}
+  if(next>=S.length){
+    if(!settings.loopAll){finishLesson();return}
+    if(L){const p=P(L.id);if(!p.listened){p.listened=true;saveProg()}logToday("listened")}
+    next=0;seek=S[0].s;delay=1500}
   ENG.timer=setTimeout(()=>{ENG.timer=null;if(!ENG.on)return;if(seek!=null)au.currentTime=seek;au.play().catch(()=>{});markSent(next)},delay);
 }
 let span=null;
@@ -88,7 +92,7 @@ function sayWord(l,word){const w=wbOf(l,word);if(w&&w.wS!=null){playSpan(l,w.wS,
 const exBlock=(l,w,label)=>{const wb=wbOf(l,w.w||w.head);if(!w.ex)return "";
   if(wb&&wb.exS!=null&&wb.ex===w.ex)return `<div class="src" style="font-size:14px"><button class="icon big" data-exclip="${esc(wb.w)}" aria-label="聽例句原音" style="width:30px;height:30px">${ICON.play}</button><span><span class="small muted" style="font-family:var(--sans)">${label||"Word Bank 例句・原音"}</span><br><i>${esc(w.ex)}</i></span></div>`;
   return "";};
-function stopEngine(){span=null;ENG.on=false;clearTimeout(ENG.timer);ENG.timer=null;cancelAnimationFrame(ENG.raf);au.pause();setPlayIcon()}
+function stopEngine(){span=null;ENG.on=false;ENG.pauseAfter=false;clearTimeout(ENG.timer);ENG.timer=null;cancelAnimationFrame(ENG.raf);au.pause();setPlayIcon()}
 function finishLesson(){stopEngine();if(!L)return;const p=P(L.id);if(!p.listened){p.listened=true;saveProg()}logToday("listened");const n=streak();celebrate("整課聽完了！",n>1?`已經連續學習 ${n} 天`:"今天的耳朵有運動到")}
 function mediaSession(l){
   if(!("mediaSession" in navigator))return;
@@ -152,7 +156,7 @@ function renderAdded(){const el=$("#added");if(!el||!L)return;const cs=cards.fil
 /* views */
 function lessonHeader(l,tab,extra=""){
   const T=[["listen","聽讀"],["explain","講解"],["words","單字"],["practice","練習"]];
-  return `<div class="lhead"><div class="ttl"><a class="back" href="#/" aria-label="返回課程庫">${ICON.back}</a><div style="flex:1;min-width:0;display:flex;flex-direction:column"><span class="en">${esc(l.title)}</span><span class="small muted">${esc(l.category||"")}${l.date?"・"+l.date.replace(/-/g,"/"):""}</span></div></div>
+  return `<div class="lhead"><div class="ttl"><a class="back" href="#/" aria-label="返回課程庫">${ICON.back}</a><div style="flex:1;min-width:0;display:flex;flex-direction:column"><span class="en">${esc(l.title)}</span><span class="small muted">${esc(l.category||"")}${l.date?"・"+l.date.replace(/-/g,"/"):""}</span></div><a class="icon" href="#/lesson/${encodeURIComponent(l.id)}/edit" aria-label="編輯課程" title="編輯課程">${ICON.edit}</a></div>
   <nav class="seg" aria-label="課程內容">${T.map(([k,n])=>`<a href="#/lesson/${encodeURIComponent(l.id)}/${k}" class="${k===tab?"on":""}" ${k===tab?'aria-current="page"':""}>${n}</a>`).join("")}</nav>${extra}</div>`;
 }
 function viewLesson(id,tab){
@@ -169,6 +173,7 @@ function viewLesson(id,tab){
    <button class="icon big" id="play" aria-label="播放">${ICON.play}</button>
    <button class="icon" id="next" aria-label="下一句">${ICON.next}</button>
    <button class="icon" id="stop" aria-label="停止">${ICON.stop}</button>
+   <button class="icon" id="rptAll" aria-pressed="${!!settings.loopAll}" aria-label="全部循環播放" title="全部循環播放／播一次">${settings.loopAll?ICON.rep:ICON.rep1}</button>
    <span class="sep"></span>
    <label class="sr" for="mode">播放模式</label><select id="mode" style="flex:1" title="連續：整課順順播（每句後多停 0.5 秒）／跟讀：每句後停下來讓你跟著唸／重複×3：每句播三次"><option value="flow">連續</option><option value="shadow">跟讀</option><option value="loop">重複×3</option></select>
    <label class="sr" for="rate">速度</label><select id="rate"><option value="0.75">0.75×</option><option value="0.9">0.9×</option><option value="1" selected>1.0×</option><option value="1.15">1.15×</option><option value="1.3">1.3×</option></select>
@@ -183,7 +188,7 @@ function viewLesson(id,tab){
    <div class="lgrid"><div class="lmain">
    ${L.timing==="estimated"?`<div class="warn" style="margin-top:12px">${ICON.shield}<span>這課的句子時間是估計的，字幕可能會快一點或慢一點。到「設定」匯出這課給 Claude，就能精修時間。</span></div>`:""}
    <div class="article" id="art">${paras}</div>
-   <p class="note">點句子從那句開始播・點單字看解說${matchMedia("(min-width:900px)").matches?"・空白鍵播放／暫停，← → 換句":""}</p></div>
+   <p class="note">點句子從那句開始播・點單字看解說（播放中點單字，這句唸完會暫停）${matchMedia("(min-width:900px)").matches?"・空白鍵播放／暫停，← → 換句":""}</p></div>
    <aside class="lside"><div class="box" id="panel"><span class="small muted">點課文裡的單字，解說會出現在這裡。</span></div><div class="box" id="added" style="padding:16px;display:flex;flex-direction:column;gap:8px"></div></aside></div></div>`;
   if(saved.mode)$("#mode").value=saved.mode;if(saved.rate)$("#rate").value=saved.rate;
   const saveCtl=()=>sessionStorage.setItem("el.ctl",JSON.stringify({mode:$("#mode").value,rate:$("#rate").value}));
@@ -195,9 +200,10 @@ function viewLesson(id,tab){
   $("#next").onclick=()=>{const i=Math.min(SS().length-1,ENG.idx+1);if(ENG.on)startAt(i);else markSent(i)};
   $("#mode").onchange=()=>{saveCtl();if(ENG.on)startAt(Math.max(0,ENG.idx))};
   $("#rate").onchange=()=>{saveCtl();au.playbackRate=curRate()};
+  $("#rptAll").onclick=()=>{settings.loopAll=!settings.loopAll;saveSettings();const b=$("#rptAll");b.setAttribute("aria-pressed",settings.loopAll);b.innerHTML=settings.loopAll?ICON.rep:ICON.rep1;toast(settings.loopAll?"全部循環播放":"整課播一次就停")};
   $("#blind").onclick=()=>{const v=$("#blind").getAttribute("aria-pressed")!=="true";$("#blind").setAttribute("aria-pressed",v);$("#art").classList.toggle("blind",v)};
   $("#trk").onclick=e=>{const r=e.currentTarget.getBoundingClientRect();const t=(e.clientX-r.left)/r.width*(L.duration||au.duration||0);let i=0;SS().forEach((s,k)=>{if(s.s<=t)i=k});startAt(i)};
-  $("#art").addEventListener("click",e=>{const w=e.target.closest("[data-g],[data-w]");if(w&&!$("#art").classList.contains("blind")){showWord(w);return}const s=e.target.closest(".sent");if(s)startAt(+s.dataset.i)});
+  $("#art").addEventListener("click",e=>{const w=e.target.closest("[data-g],[data-w]");if(w&&!$("#art").classList.contains("blind")){if(ENG.on&&!ENG.once)ENG.pauseAfter=true;showWord(w);return}const s=e.target.closest(".sent");if(s)startAt(+s.dataset.i)});
   document.addEventListener("keydown",e=>{if(e.target.closest("input,textarea,select"))return;if(e.code==="Space"){e.preventDefault();$("#play").click()}else if(e.key==="ArrowLeft")$("#prev").click();else if(e.key==="ArrowRight")$("#next").click()},{signal:ac.signal});
   setPlayIcon();updateBar();
 }
@@ -322,3 +328,89 @@ function viewPractice(ac){
       $("#dFb").innerHTML=`<span class="en" style="font-size:17px">${out.join(" ")}</span><br><span class="small muted">原文：${esc(ref)}<br>綠色＝對，刪除線＝漏掉，紅字＝多打或拼錯</span>`}};
   drawDict();
 }
+
+/* ========== edit lesson ========== */
+function viewEdit(id){
+  const orig=lessons.find(x=>x.id===id);if(!orig){go("#/");return}
+  L=orig;const D=JSON.parse(JSON.stringify(orig));D.sentences=D.sentences||[];D.words=D.words||[];
+  const fromP=()=>D.sentences.forEach((s,i)=>{const pv=D.sentences[i-1];s._np=!!(pv&&(s.p??0)>=0&&(pv.p??0)>=0&&s.p!==pv.p)});
+  const toP=()=>{let c=0,first=true;D.sentences.forEach(s=>{if((s.p??0)<0){delete s._np;return}if(!first&&s._np)c++;s.p=c;first=false;delete s._np})};
+  fromP();
+  let tab=sessionStorage.getItem("el.etab")||"basic",dirty=false;
+  cleanup=()=>{stopEngine();ex.pause()};
+  const T=[["basic","基本資料"],["sent","聽讀句子"],["words","單字"],["adv","進階"]];
+  const n2=v=>v==null||v===""?"":(+v).toFixed(2);
+  const back=`#/lesson/${encodeURIComponent(id)}/listen`;
+  V().innerHTML=`<div class="wrap"><div class="lhead"><div class="ttl"><a class="back" href="${back}" id="eBack" aria-label="返回">${ICON.back}</a><div style="flex:1;min-width:0;display:flex;flex-direction:column"><span class="en">編輯課程</span><span class="small muted">${esc(orig.title)}</span></div><button class="btn" id="eSave">儲存</button></div>
+   <nav class="seg" id="eTabs">${T.map(([k,n])=>`<a href="javascript:void 0" data-et="${k}">${n}</a>`).join("")}</nav></div><div id="eBody" style="padding:14px 0 40px;display:flex;flex-direction:column;gap:10px"></div></div>`;
+  const cats=()=>[...new Set([...settings.categories,...lessons.map(l=>l.category).filter(Boolean),D.category].filter(Boolean))];
+  const row=(s,i)=>{const isT=(s.p??0)<0;const np=!!s._np;
+    return `<div class="box" data-si="${i}" style="padding:12px;display:flex;flex-direction:column;gap:8px">
+     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b class="small">第 ${i+1} 句${isT?"・標題":""}</b>${!isT&&i>0?`<label class="small" style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-k="np" ${np?"checked":""}>另起一段</label>`:""}<span style="flex:1"></span><button class="icon" data-play aria-label="聽這句" style="width:32px;height:32px">${ICON.play}</button></div>
+     <textarea class="in en" data-k="t" rows="2" style="font-size:16px">${esc(s.t)}</textarea>
+     <details><summary class="small muted">時間（秒）</summary><div style="display:flex;gap:8px;margin-top:6px"><label class="field" style="flex:1">開始<input type="number" step="0.01" inputmode="decimal" data-k="s" value="${n2(s.s)}"></label><label class="field" style="flex:1">結束<input type="number" step="0.01" inputmode="decimal" data-k="e" value="${n2(s.e)}"></label></div></details>
+     <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini" data-ins>＋ 下面加一句</button>${i<D.sentences.length-1?`<button class="mini" data-merge>和下一句合併</button>`:""}<button class="mini" data-del style="color:var(--err)">刪除這句</button></div></div>`};
+  const wrow=(w,i)=>`<div class="box" data-wi="${i}" style="padding:12px;display:flex;flex-direction:column;gap:8px">
+     <div style="display:flex;gap:8px"><label class="field" style="flex:2">單字／片語<input data-k="w" value="${esc(w.w||"")}" autocapitalize="off" spellcheck="false"></label><label class="field" style="flex:1">詞性<input data-k="pos" value="${esc(w.pos||"")}" autocapitalize="off"></label></div>
+     <div style="display:flex;gap:8px"><label class="field" style="flex:1">音標<input data-k="ipa" value="${esc(w.ipa||"")}" autocapitalize="off" spellcheck="false"></label><label class="field" style="flex:1">分類<input data-k="tag" value="${esc(w.tag||"")}" list="eTags"></label></div>
+     <label class="field">中文${w.ai?" "+AITAG:""}<input data-k="zh" value="${esc(w.zh||"")}"></label>
+     <label class="field">例句<textarea class="in en" data-k="ex" rows="2">${esc(w.ex||"")}</textarea></label>
+     <label class="field">例句中文<input data-k="exZh" value="${esc(w.exZh||"")}"></label>
+     <div><button class="mini" data-wdel style="color:var(--err)">刪除這個字</button></div></div>`;
+  const draw=()=>{
+    sessionStorage.setItem("el.etab",tab);
+    $$("#eTabs [data-et]").forEach(a=>{a.classList.toggle("on",a.dataset.et===tab)});
+    const b=$("#eBody");
+    if(tab==="basic"){b.innerHTML=`<div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px">
+      <label class="field">標題<input id="eTitle" value="${esc(D.title||"")}"></label>
+      <label class="field">分類<select id="eCat">${cats().map(c=>`<option ${c===D.category?"selected":""}>${esc(c)}</option>`).join("")}<option value="__new">＋ 新增分類</option></select></label>
+      <div style="display:flex;gap:8px"><label class="field" style="flex:1">期數<input type="month" id="eIssue" value="${esc(D.issue||"")}"></label><label class="field" style="flex:1">日期<input type="date" id="eDate" value="${esc(D.date||"")}"></label></div></div>
+      <p class="note">要改練習題或註解，到「進階」直接改。</p>`;
+      $("#eTitle").oninput=e=>{D.title=e.target.value;dirty=true};
+      $("#eIssue").onchange=e=>{D.issue=e.target.value;dirty=true};$("#eDate").onchange=e=>{D.date=e.target.value;dirty=true};
+      $("#eCat").onchange=e=>{let v=e.target.value;if(v==="__new"){v=(prompt("新分類的名稱")||"").trim();if(!v){e.target.value=D.category;return}if(!settings.categories.includes(v)){settings.categories.push(v);saveSettings()}}D.category=v;dirty=true;draw()};
+    }else if(tab==="sent"){
+      b.innerHTML=`<p class="small muted">改錯字、加減句子或分段。整課的音檔不會變，只會改字幕。</p>`+D.sentences.map(row).join("")+`<button class="ghost" id="eAddS">＋ 在最後加一句</button>`;
+      $("#eAddS").onclick=()=>{const l=D.sentences[D.sentences.length-1];const t=l?l.e:0;D.sentences.push({t:"",s:t,e:t,p:l?Math.max(0,l.p??0):0,_np:false});dirty=true;draw()};
+    }else if(tab==="words"){
+      const tags=[...new Set(D.words.map(w=>w.tag).filter(Boolean))];
+      b.innerHTML=`<datalist id="eTags">${tags.map(t=>`<option value="${esc(t)}">`).join("")}</datalist><button class="ghost" id="eAddW">＋ 新增單字</button>`+(D.words.length?D.words.map(wrow).join(""):`<div class="empty">這課還沒有單字</div>`);
+      $("#eAddW").onclick=()=>{D.words.unshift({w:"",pos:"",ipa:"",zh:"",ex:"",exZh:"",tag:"我加的"});dirty=true;draw();const f=$('[data-wi="0"] [data-k="w"]');if(f)f.focus()};
+    }else{
+      b.innerHTML=`<div class="warn">${ICON.shield}<span>這裡是整課的原始資料（練習題、註解都在裡面）。改錯格式會存不了，改之前可以先到「設定」匯出備份。</span></div>
+       <textarea class="in" id="eJson" rows="22" spellcheck="false" style="font-family:ui-monospace,Menlo,monospace;font-size:13px"></textarea>
+       <div style="display:flex;gap:8px;align-items:center"><button class="btn" id="eApply">套用</button><span class="small" id="eJMsg"></span></div>`;
+      toP();$("#eJson").value=JSON.stringify(D,null,1);fromP();
+      $("#eApply").onclick=()=>{let o;try{o=JSON.parse($("#eJson").value)}catch(e){$("#eJMsg").style.color="var(--err)";$("#eJMsg").textContent="格式有錯："+e.message;return}
+        if(!o||!Array.isArray(o.sentences)){$("#eJMsg").style.color="var(--err)";$("#eJMsg").textContent="缺少 sentences";return}
+        Object.keys(D).forEach(k=>delete D[k]);Object.assign(D,o,{id});D.words=D.words||[];fromP();dirty=true;$("#eJMsg").style.color="var(--green)";$("#eJMsg").textContent="套用了，記得按「儲存」"};
+    }
+  };
+  const esc2=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+  $("#eTabs").onclick=e=>{const a=e.target.closest("[data-et]");if(!a)return;e.preventDefault();tab=a.dataset.et;draw()};
+  $("#eBody").addEventListener("input",e=>{const k=e.target.dataset.k;if(!k)return;
+    const sr=e.target.closest("[data-si]"),wr=e.target.closest("[data-wi]");dirty=true;
+    if(sr){const s=D.sentences[+sr.dataset.si];if(k==="t")s.t=e.target.value;else if(k==="s"||k==="e"){const v=parseFloat(e.target.value);if(!isNaN(v))s[k]=v}
+      else if(k==="np")s._np=e.target.checked}
+    if(wr){const w=D.words[+wr.dataset.wi];if(k==="w"&&w.w!==e.target.value){w.w=e.target.value;w.match="\\b"+esc2(w.w.trim())+"\\b";delete w.wS;delete w.wE;delete w.exS;delete w.exE}
+      else{if(k==="zh"&&w.ai)delete w.ai;if(k==="ex"){delete w.exS;delete w.exE}w[k]=e.target.value}}});
+  $("#eBody").addEventListener("click",e=>{const sr=e.target.closest("[data-si]"),wr=e.target.closest("[data-wi]");
+    if(sr){const i=+sr.dataset.si,S=D.sentences,s=S[i];
+      if(e.target.closest("[data-play]")){if(s.e>s.s)playSpan(L,s.s,s.e);else toast("這句還沒有時間");return}
+      if(e.target.closest("[data-ins]")){const m=+(((s.s||0)+(s.e||0))/2).toFixed(2);const old=s.e;s.e=m;S.splice(i+1,0,{t:"",s:m,e:old,p:Math.max(0,s.p??0),_np:false});dirty=true;draw();const f=$(`[data-si="${i+1}"] [data-k="t"]`);if(f)f.focus();toast("新的一句先用這句後半段的時間");return}
+      if(e.target.closest("[data-merge]")){const n=S[i+1];s.t=(s.t+" "+n.t).trim();s.e=n.e;S.splice(i+1,1);dirty=true;draw();return}
+      if(e.target.closest("[data-del]")){if(!confirm("刪除這句？"))return;S.splice(i,1);dirty=true;draw();return}}
+    if(wr&&e.target.closest("[data-wdel]")){const w=D.words[+wr.dataset.wi];if(!confirm(`刪除「${w.w||"這個字"}」？`))return;D.words.splice(+wr.dataset.wi,1);dirty=true;draw()}});
+  $("#eBack").onclick=e=>{if(dirty&&!confirm("還沒儲存，確定要離開嗎？"))e.preventDefault()};
+  $("#eSave").onclick=()=>{
+    D.sentences=D.sentences.filter(s=>String(s.t||"").trim());D.sentences.forEach(s=>{s.t=s.t.trim();s.s=+s.s||0;s.e=+s.e||0;if(s.e<s.s)s.e=s.s});
+    D.words=D.words.filter(w=>String(w.w||"").trim());D.words.forEach(w=>{w.w=w.w.trim()});
+    if(!D.title||!D.title.trim()){toast("標題不能空白");tab="basic";draw();return}
+    if(!D.sentences.length){toast("至少要有一句");return}
+    toP();
+    const i=lessons.indexOf(orig);lessons[i]=D;
+    if(!saveLessons()){lessons[i]=orig;toast("存不了，手機空間可能不夠");return}
+    dirty=false;au.dataset.lid="";toast("儲存好了");go(back)};
+  draw();
+}
+route(/^\/lesson\/([^/]+)\/edit$/,viewEdit,{full:true,nav:"home"});

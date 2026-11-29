@@ -85,7 +85,7 @@ textarea.in{font-family:var(--serif);line-height:1.5;resize:vertical;border-radi
 .lhead .ttl{display:flex;align-items:center;gap:8px}
 .lhead .ttl .en{font-size:18px;font-weight:600;line-height:1.25}
 .ctl{display:flex;align-items:center;gap:6px}
-@media (max-width:420px){.ctl{gap:4px}.ctl .icon{width:34px;height:34px}.ctl .icon.big{width:42px;height:42px}.ctl .sep{display:none}.ctl select{font-size:12px;padding:0 2px}}
+@media (max-width:420px){.ctl{gap:3px}.ctl .icon{width:31px;height:31px}.ctl .icon svg{width:14px;height:14px}.ctl .icon.big{width:40px;height:40px}.ctl #mode{min-width:52px}.ctl .sep{display:none}.ctl select{font-size:12px;padding:0 2px}}
 #mode{min-width:68px}#rate{flex:none;width:64px}
 .ctl select{max-width:170px;height:36px;border:1px solid var(--line);border-radius:999px;background:var(--paper);font-size:13px;padding:0 6px;min-width:0}
 .ctl .sep{width:1px;height:24px;background:var(--line);margin:0 2px;flex:none}

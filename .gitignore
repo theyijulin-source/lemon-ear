@@ -1,0 +1,11 @@
+# Lesson content, audio and backups stay on each person's own device. Never commit them.
+*.json
+!manifest.webmanifest
+*.mp3
+*.m4a
+*.wav
+*.aac
+*.ogg
+lessons/
+backups/
+.DS_Store

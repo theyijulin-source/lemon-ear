@@ -98,6 +98,11 @@ function parseWordLines(text,tag){
     l=l.replace(/ /g," ").trim();if(!l)continue;
     // strip list numbers like "1." "12、" and OCR'd "n." / "I1." in front of a word
     l=l.replace(/^(?:\d{1,3}|[nlI]{1,2}|[nlI]?\d)\s*[.．、)）]\s*(?=[A-Za-z])/,"");
+    // an English sentence under a word is that word's example; a Chinese line right after it is the example's translation
+    const prev=out[out.length-1];
+    if(prev&&!CJK.test(l)&&(l.match(/[A-Za-z’']+/g)||[]).length>=4&&/^["“‘]?[A-Z]/.test(l)&&/[.!?"”’]$/.test(l)){prev.ex=prev.ex?prev.ex+" "+l:l;prev._ex=true;continue}
+    if(prev&&prev._ex&&!prev.exZh&&CJK.test(l)&&!/[A-Za-z]{3,}/.test(l)){prev.exZh=l;continue}
+    if(prev)delete prev._ex;
     const m=/^([A-Za-z][A-Za-z'’\-]*(?:[ .\/][A-Za-z'’\-]+)*)/.exec(l);
     if(!m||/^[a-z]{1,4}\.$/i.test(m[1])){ // no English head: Chinese fragment from the page
       if(out.length&&CJK.test(l))orphans.push(l.replace(/[・•\s]+$/,""));continue}
@@ -119,6 +124,7 @@ function parseWordLines(text,tag){
     out.push({w,pos,ipa,zh:CJK.test(zh)?zh:"",ex:"",tag,match:"\\b"+esc2+"(?:s|es|d|ed|ing)?\\b"});
   }
   // Chinese-only lines (two-column pages copied out of order): open-paren tails go to a word with an unclosed paren, the rest fill words still missing Chinese, in order
+  out.forEach(w=>delete w._ex);
   for(const o of orphans){
     if(balance(o)<0){const t=out.find(w=>balance(w.zh)>0);if(t){t.zh+=o;continue}}
     const t=out.find(w=>!w.zh);if(t)t.zh=o;
@@ -298,7 +304,8 @@ function viewAddMag(){
     <span class="small okc" id="fCount"></span>
     <span class="small okc" id="wbAuto" hidden></span>
     <button class="ghost" id="wbTog" style="border-style:dashed;border-radius:12px;text-align:left;color:var(--dark)">＋ 貼上 Word Bank（選填）</button>
-    <label class="field" id="wbBox" hidden>Word Bank：一行一個字，後面接詞性和中文，例如「author n. 作家」<textarea class="in" id="fWb" rows="5"></textarea></label>
+    <div id="wbBox" hidden style="display:flex;flex-direction:column;gap:8px"><label class="field">Word Bank：一行一個字，後面接詞性和中文；例句放在下一行，例句中文可以再放下一行。<textarea class="in" id="fWb" rows="6" placeholder="author (n.) 作家，作者&#10;I really enjoy reading that author's books.&#10;fantasy (n.) 幻想"></textarea></label>
+     <label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="fWbAudio" checked style="margin-top:3px"><span>原音在課文後面會唸這些單字和例句（空中英語教室是這樣），幫我對好單字和例句的原音</span></label></div>
    </section>
    <button class="btn block" id="fGo" style="margin-top:18px">建立課程</button>
    <p class="note" id="fMsg">課程只存在這支手機</p></div>`;
@@ -367,10 +374,14 @@ function viewAddMag(){
     if(st.local){await IDB.put(id,st.local);audio="idb:"+id}
     else if(st.gid&&st.audio===driveUrl(st.gid))audio="gdrive:"+st.gid;
     let timed,timing="auto";
-    try{timed=await analyzeTiming(st.local?URL.createObjectURL(st.local):relayAudio(st.audio),sents,t=>msg("正在對每句的時間："+t))}
+    const wbW=parseWordLines($("#fWb")?.value||"","Word Bank");
+    const readWb=!!(wbW.length&&$("#fWbAudio")?.checked&&!(st.link&&isIvy(st.link.host)));
+    const items=[];if(readWb)wbW.forEach((w,k)=>{items.push({t:w.w,k,f:"w"});if(w.ex)items.push({t:w.ex,k,f:"ex"})});
+    try{timed=await analyzeTiming(st.local?URL.createObjectURL(st.local):relayAudio(st.audio),[...sents,...items],t=>msg("正在對每句的時間："+t));
+      timed.slice(sents.length).forEach(x=>{const w=wbW[x.k];if(x.f==="w"){w.wS=x.s;w.wE=x.e}else{w.exS=x.s;w.exE=x.e}});timed=timed.slice(0,sents.length)}
     catch(e){timed=estimateTiming(sents,st.dur);timing="estimated"}
     const l={format:"english-listening-lesson",version:1,id,category:$("#fCat").value,issue:$("#fIssue").value,date:$("#fDate").value,title,audio,explainAudio:st.explain||"",duration:+(st.dur||0).toFixed(2),timing,
-      sentences:timed,gloss:{},words:[...(st.link&&isIvy(st.link.host)?st.ivyWords||[]:[]),...parseWordLines($("#fWb")?.value||"","Word Bank")],notes:[],practice:null,source:st.link&&st.link.page||""};
+      sentences:timed,gloss:{},words:[...(st.link&&isIvy(st.link.host)?st.ivyWords||[]:[]),...wbW],notes:[],practice:null,source:st.link&&st.link.page||""};
     for(const w of l.words){if(!w.zh){const z=await zhDict(w.w.replace(/[.…⋯].*$/,"").trim());if(z){w.zh=z.zh;w.dict=true}}}
     [...new Set(sents.map(s=>s.t).join(" ").toLowerCase().match(/\b[a-z]/g)||[])].forEach(c=>zhShard(c));
     lessons.push(l);if(!saveLessons()){lessons.pop();btn.disabled=false;return}
@@ -444,7 +455,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.15${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.16${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});

@@ -47,14 +47,19 @@ function updateBar(){
   const tr=$("#trk");if(!tr||!L)return;const dur=L.duration||au.duration||1;const t=au.currentTime||0;
   tr.firstElementChild.style.width=Math.min(100,t/dur*100)+"%";$("#tNow").textContent=fmt(t);$("#tDur").textContent=fmt(dur);
 }
+/* phones (iPhone especially) drop the first ~0.2 s after a jump: start a little early, inside the pause before the sentence, and only press play once the jump has landed */
+function leadIn(i){const S=SS(),s=S[i];if(!s)return 0;const prev=S[i-1];const room=prev?s.s-prev.e:s.s;return Math.max(0,Math.min(0.3,room-0.02))}
+function seekPlay(a,t,onErr){const go=()=>{a.play().catch(e=>{onErr&&onErr(e)})};
+  if(Math.abs(a.currentTime-t)<0.01){go();return}
+  let done=false;const fin=()=>{if(done)return;done=true;go()};a.addEventListener("seeked",fin,{once:true});setTimeout(fin,400);a.currentTime=Math.max(0,t)}
 async function startAt(i,once=false){
   if(!L)return;
   if(!await loadLessonAudio(L)){toast("找不到這課的音檔");return}
   span=null;clearTimeout(ENG.timer);ENG.timer=null;ENG.rep=0;ENG.on=true;ENG.once=once;ENG.pauseAfter=false;ex.pause();
   au.playbackRate=curRate();
   const s=SS()[i];if(!s)return;
-  const seekPlay=()=>{au.currentTime=s.s;au.play().catch(()=>{ENG.on=false;setPlayIcon();toast("音檔播不出來，請確認網路連線")})};
-  if(au.readyState>=1)seekPlay();else au.addEventListener("loadedmetadata",seekPlay,{once:true});
+  const sp=()=>seekPlay(au,s.s-leadIn(i),()=>{ENG.on=false;setPlayIcon();toast("音檔播不出來，請確認網路連線")});
+  if(au.readyState>=1)sp();else au.addEventListener("loadedmetadata",sp,{once:true});
   markSent(i,!once);setPlayIcon();tick();
 }
 function check(){
@@ -69,14 +74,14 @@ function onSentEnd(){
   if(ENG.once){stopEngine();return}
   if(ENG.pauseAfter){const n=ENG.idx+1;stopEngine();if(n<S.length)markSent(n,false);return}
   let next=ENG.idx+1,delay,seek=null;
-  if(mode==="loop"&&ENG.rep<2){ENG.rep++;next=ENG.idx;seek=s.s;delay=900}
-  else if(mode==="shadow"){ENG.rep=0;delay=((s.e-s.s)/r*1.2+0.8)*1000;seek=S[next]?S[next].s:null}
-  else{ENG.rep=0;delay=500;if(S[next]&&(mode==="loop"||au.currentTime>S[next].s+0.05))seek=S[next].s}
+  if(mode==="loop"&&ENG.rep<2){ENG.rep++;next=ENG.idx;seek=s.s-leadIn(ENG.idx);delay=900}
+  else if(mode==="shadow"){ENG.rep=0;delay=((s.e-s.s)/r*1.2+0.8)*1000;seek=S[next]?S[next].s-leadIn(next):null}
+  else{ENG.rep=0;delay=500;if(S[next]&&(mode==="loop"||au.currentTime>S[next].s+0.05))seek=S[next].s-leadIn(next)}
   if(next>=S.length){
     if(!settings.loopAll){finishLesson();return}
     if(L){const p=P(L.id);if(!p.listened){p.listened=true;saveProg()}logToday("listened")}
     next=0;seek=S[0].s;delay=1500}
-  ENG.timer=setTimeout(()=>{ENG.timer=null;if(!ENG.on)return;if(seek!=null)au.currentTime=seek;au.play().catch(()=>{});markSent(next)},delay);
+  ENG.timer=setTimeout(()=>{ENG.timer=null;if(!ENG.on)return;if(seek!=null)seekPlay(au,seek);else au.play().catch(()=>{});markSent(next)},delay);
 }
 let span=null;
 function wbOf(l,word){return l?(l.words||[]).find(x=>x.w.toLowerCase()===String(word||"").toLowerCase()):null}
@@ -84,12 +89,12 @@ async function playSpan(l,s,e){
   stopEngine();ex.pause();L=l;
   if(!await loadLessonAudio(l)){toast("找不到這課的音檔");return}
   span={s,e};au.playbackRate=1;
-  const go=()=>{au.currentTime=s;au.play().catch(()=>{span=null;toast("音檔播不出來，請確認網路連線")})};
+  const go=()=>seekPlay(au,s-0.2,()=>{span=null;toast("音檔播不出來，請確認網路連線")});
   if(au.readyState>=1)go();else au.addEventListener("loadedmetadata",go,{once:true});
   const f=()=>{if(!span)return;if(au.currentTime>=span.e){au.pause();span=null;return}requestAnimationFrame(f)};requestAnimationFrame(f);
 }
 const clipAu=new Audio();
-function playUrl(u){stopEngine();ex.pause();clipAu.src=u;clipAu.play().catch(()=>toast("音檔播不出來，請確認網路連線"))}
+function playUrl(u){stopEngine();ex.pause();const err=()=>toast("音檔播不出來，請確認網路連線");if(clipAu.src===u){clipAu.pause();seekPlay(clipAu,0,err)}else{clipAu.src=u;clipAu.play().catch(err)}}
 function playEx(l,b){if(b.exAudio)playUrl(b.exAudio);else playSpan(l,b.exS,b.exE)}
 function sayWord(l,word){const w=wbOf(l,word);if(w&&w.wAudio){playUrl(w.wAudio);return}if(w&&w.wS!=null){playSpan(l,w.wS,w.wE);return}say(word)}
 const exBlock=(l,w,label)=>{const wb=wbOf(l,w.w||w.head);if(!w.ex)return "";

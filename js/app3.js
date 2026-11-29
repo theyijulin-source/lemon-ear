@@ -1,6 +1,6 @@
 "use strict";
 /* ========== review ========== */
-function viewReview(){
+function viewReview(){if(!FEAT.cards){go("#/");return}
   const queue=reviewQueue().map(c=>c.id);const total=queue.length;let done=0,shown=false;
   const ac=new AbortController();cleanup=()=>{ac.abort();stopEngine()};
   const draw=()=>{
@@ -48,7 +48,7 @@ function cardDetail(c){
    ${s?`<div class="src"><button class="icon big" data-clip="${c.id}" aria-label="聽課文原句" style="width:32px;height:32px">${ICON.play}</button><span>${esc(s.t)}</span></div>`:""}
   </div>`;
 }
-function viewCards(filter){
+function viewCards(filter){if(!FEAT.cards){go("#/");return}
   filter=filter||"全部";
   const books=[...new Set(cards.filter(c=>c.kind==="book").map(c=>c.book))];
   let open=null;cleanup=()=>stopEngine();
@@ -360,7 +360,7 @@ function viewAddMag(){
 route(/^\/add$/,viewAddMag,{full:true,nav:"add"});
 
 /* ========== add book words ========== */
-function viewAddBook(){
+function viewAddBook(){if(!FEAT.cards){go("#/add");return}
   let items=[];let timer=null;let gen=0;
   const books=settings.books.length?settings.books:[];
   V().innerHTML=`<div class="wrap" style="max-width:640px">${addHeader("book")}
@@ -421,9 +421,14 @@ function viewSettings(){
     <label class="field">音檔資料夾連結<input type="url" id="sFolder" value="${esc(settings.driveFolder||"")}" placeholder="https://drive.google.com/drive/folders/…" autocapitalize="off" autocomplete="off"></label>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sDrv">儲存並測試</button><span class="small" id="sDrvMsg"></span></div>
    </div>
-   <h2 class="sec">單字卡</h2>
-   <div class="box srow"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
-   <p class="note" style="margin-top:20px">Lemon Ear v1.10・${lessons.length} 課・${cards.length} 張單字卡</p></div>`;
+   <h2 class="sec fc">單字卡</h2>
+   <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
+   ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
+   <p class="note" style="margin-top:20px">Lemon Ear v1.11${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+  const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
+    Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
+    let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});
+    toast("複製好了");setTimeout(()=>location.reload(),600)};
   $("#sRel").onclick=async()=>{settings.relay=$("#sRelay").value.trim().replace(/\/+$/,"");saveSettings();const m=$("#sRelMsg");m.style.color="";
     if(!settings.relay){m.textContent="已清除";return}m.textContent="測試中…";
     try{const r=await fetch(settings.relay+"/ping");const j=await r.json();if(!j.ok)throw new Error("not relay");m.style.color="var(--green)";m.textContent="可以用！"}

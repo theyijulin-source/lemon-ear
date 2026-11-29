@@ -1,6 +1,11 @@
 "use strict";
 /* ========== storage ========== */
-const PFX="el.";
+/* The test site lives in /beta/ on the same address. It keeps its own storage, so trying things there never touches the real lessons. */
+const BETA=/\/beta\//.test(location.pathname);
+const PFX=BETA?"elb.":"el.";
+/* Features that aren't finished stay hidden */
+const FEAT={cards:false};
+document.documentElement.classList.toggle("f-cards",FEAT.cards);document.documentElement.classList.toggle("beta",BETA);
 const DB={
   get(k,d){try{const v=localStorage.getItem(PFX+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(PFX+k,JSON.stringify(v));return true}catch(e){toast("儲存空間滿了，請先備份再刪掉一些課程");return false}}
@@ -20,7 +25,7 @@ function logToday(key,n=1){const d=today();const o=actLog[d]||(actLog[d]={});o[k
 /* audio files picked from the phone live in IndexedDB */
 const IDB={
   db:null,
-  open(){return this.db?Promise.resolve(this.db):new Promise((res,rej)=>{const r=indexedDB.open("english-listening",1);r.onupgradeneeded=()=>r.result.createObjectStore("audio");r.onsuccess=()=>{this.db=r.result;res(this.db)};r.onerror=()=>rej(r.error)})},
+  open(){return this.db?Promise.resolve(this.db):new Promise((res,rej)=>{const r=indexedDB.open(BETA?"english-listening-beta":"english-listening",1);r.onupgradeneeded=()=>r.result.createObjectStore("audio");r.onsuccess=()=>{this.db=r.result;res(this.db)};r.onerror=()=>rej(r.error)})},
   async put(k,blob){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction("audio","readwrite");t.objectStore("audio").put(blob,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})},
   async get(k){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction("audio").objectStore("audio").get(k);t.onsuccess=()=>res(t.result);t.onerror=()=>rej(t.error)})},
   async del(k){const db=await this.open();return new Promise(res=>{const t=db.transaction("audio","readwrite");t.objectStore("audio").delete(k);t.oncomplete=res;t.onerror=res})}
@@ -183,7 +188,7 @@ async function dict(word){
 }
 /* free English→Chinese dictionary, bundled with the app (ECDICT, MIT license), one file per first letter */
 const zhShards={};
-function zhShard(ch){ch=/[a-z]/.test(ch)?ch:"_";if(!zhShards[ch])zhShards[ch]=fetch(`dict/zh/${ch}.json`).then(r=>r.ok?r.json():{}).catch(()=>{delete zhShards[ch];return {}});return zhShards[ch]}
+function zhShard(ch){ch=/[a-z]/.test(ch)?ch:"_";if(!zhShards[ch])zhShards[ch]=fetch(`${BETA?"../":""}dict/zh/${ch}.json`).then(r=>r.ok?r.json():{}).catch(()=>{delete zhShards[ch];return {}});return zhShards[ch]}
 async function zhDict(word){
   const w=String(word||"").toLowerCase().replace(/’/g,"'").trim();if(!w||!/^[a-z]/.test(w))return null;
   const tries=[w];if(w.endsWith("'s"))tries.push(w.slice(0,-2));if(w.endsWith("ies"))tries.push(w.slice(0,-3)+"y");if(w.endsWith("es"))tries.push(w.slice(0,-2));if(w.endsWith("s"))tries.push(w.slice(0,-1));

@@ -1,7 +1,8 @@
 /* Lemon Ear service worker: keeps the app itself available offline.
    Only the app's own files are cached. Lesson audio, dictionary lookups and fonts
    come from other sites and always go straight to the network. */
-const VERSION = "lemon-ear-v11";
+const IS_BETA = /\/beta\/$/.test(new URL(self.registration.scope).pathname);
+const VERSION = (IS_BETA ? "beta-" : "") + "lemon-ear-v12";
 const SHELL = [
   "./", "index.html", "css/app.css", "js/app1.js", "js/app2.js", "js/app3.js",
   "manifest.webmanifest", "icons/favicon.svg", "icons/apple-touch-icon.png",
@@ -15,7 +16,7 @@ self.addEventListener("install", e => {
 self.addEventListener("activate", e => {
   e.waitUntil(
     caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+      .then(keys => Promise.all(keys.filter(k => k !== VERSION && k.startsWith("beta-") === IS_BETA).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

@@ -146,8 +146,8 @@ function parseLink(text){
   if(/\.(mp3|m4a|aac|wav|ogg)($|\?)/i.test(u.pathname))return {direct:text};
   const id=u.searchParams.get("File")||u.searchParams.get("file");
   const seg=u.pathname.split("/").filter(Boolean)[0];
-  if(!id||!seg)return {page:text};
-  return {page:text,origin:u.origin,seg,id};
+  if(!id||!seg)return {page:text,host:u.hostname};
+  return {page:text,origin:u.origin,host:u.hostname,seg,id};
 }
 function probe(src,ms=12000){return new Promise(res=>{const a=new Audio();let done=false;const fin=v=>{if(done)return;done=true;a.removeAttribute("src");try{a.load()}catch(e){}res(v)};a.preload="metadata";a.onloadedmetadata=()=>fin(a.duration||0);a.onerror=()=>fin(0);setTimeout(()=>fin(0),ms);a.src=src})}
 function issueCode(seg,ym){const[y,m]=ym.split("-");return seg.toUpperCase()+y.slice(2)+m}
@@ -209,6 +209,7 @@ function viewAddMag(){
   const resolve=async()=>{
     if(st.local)return;const k=st.link;if(!k){setSt("還沒有音檔","掃雜誌上的 QR code，或貼上網址");return}
     if(k.direct){setSt("檢查音檔中…");st.dur=await probe(k.direct);st.audio=st.dur?k.direct:"";setSt(st.dur?"已讀到原音":"讀不到這個音檔",st.dur?`朗讀 ${fmt(st.dur)}`:"請確認網址",!!st.dur);return}
+    if(/(^|\.)ivy\.com\.tw$/i.test(k.host||"")){st.audio="";setSt("常春藤的網頁 App 讀不到","常春藤網站不讓其他網站讀取網頁，所以找不到音檔。請把 QR code 和課本照片傳給 Claude 做成課程檔，或直接貼 .mp3 音檔網址");return}
     if(!k.id){setSt("看不懂這個網址","請確認是雜誌 QR code 的網址");return}
     setSt("找原音中…","");const base=$("#fIssue").value||ym;
     for(const off of [0,-1,1,-2]){const code=issueCode(k.seg,shiftMonth(base,off));

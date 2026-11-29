@@ -89,13 +89,41 @@ function splitSentences(text){
   return out;
 }
 function parseWordLines(text,tag){
-  return text.split(/\n+/).map(l=>l.trim()).filter(Boolean).map(l=>{
-    const m=/^([A-Za-z][A-Za-z'’ .\-/]*?)\s*(?:\[([^\]]*)\]|\/([^/]*)\/)?\s*(?:\(?\b(n|v|vt|vi|adj|adv|prep|conj|phr|pron|a|aux)\b\.?\)?)?\s*([^A-Za-z\s].*)?$/.exec(l);
-    if(!m)return null;const w=m[1].trim().replace(/\s+/g," ");if(!w)return null;
-    const zh=(m[5]||"").replace(/^[\s:：,，\-–—]+/,"").trim();
+  const dec=s=>s.replace(/&#(\d+);/g,(_,n)=>String.fromCharCode(+n)).replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&nbsp;/g," ").replace(/&amp;/g,"&");
+  const CJK=/[㐀-鿿（（《「]/;
+  const POS={n:"n",v:"v",vt:"vt",vi:"vi",a:"a",adj:"adj",adv:"adv",prep:"prep",conj:"conj",phr:"phr",pron:"pron",aux:"aux",w:"vt",wt:"vt",wi:"vi"};
+  const out=[],orphans=[];
+  const balance=s=>(s.match(/[（(]/g)||[]).length-(s.match(/[）)]/g)||[]).length;
+  for(let l of dec(text).split(/\n+/)){
+    l=l.replace(/ /g," ").trim();if(!l)continue;
+    // strip list numbers like "1." "12、" and OCR'd "n." / "I1." in front of a word
+    l=l.replace(/^(?:\d{1,3}|[nlI]{1,2}|[nlI]?\d)\s*[.．、)）]\s*(?=[A-Za-z])/,"");
+    const m=/^([A-Za-z][A-Za-z'’\-]*(?:[ .\/][A-Za-z'’\-]+)*)/.exec(l);
+    if(!m||/^[a-z]{1,4}\.$/i.test(m[1])){ // no English head: Chinese fragment from the page
+      if(out.length&&CJK.test(l))orphans.push(l.replace(/[・•\s]+$/,""));continue}
+    const w=m[1].replace(/[.\s]+$/,"").replace(/\s+/g," ");let rest=l.slice(m[0].length).replace(/^[.\s]+/,"");
+    let ipa="";
+    const br=rest[0]==="/"?/^\/\s*([^\/]*)\/?/.exec(rest):/^[\[［【]\s*([^\]］】]*)[\]］】]?/.exec(rest);
+    if(br){let body=br[1];const cut=body.search(/[㐀-鿿（(]/);if(cut>=0)body=body.slice(0,cut);
+      // OCR often turns the closing bracket into 1, J or l right before the part of speech
+      const pm=/^(.*?)[\s1J\/\]］]*(n|v|vt|vi|adj|adv|a|phr|prep|conj|W|Wt)\.\s*$/i.exec(body);
+      if(pm){ipa=pm[1];rest=pm[2]+"."+rest.slice(br[0].length-(br[1].length-body.length)).replace(/^[^㐀-鿿（(]*?(?=[㐀-鿿（(]|$)/,"")}
+      else{ipa=body;rest=rest.slice(br[0].length-(br[1].length-body.length))}
+      ipa=ipa.replace(/[\]］】]/g,"").trim()}
+    let pos="";
+    const pm2=/^\(?\s*([A-Za-z]{1,4})\s*\.?\s*\)?\s*/.exec(rest.replace(/^[\]］】\s]+/,""));
+    if(pm2&&POS[pm2[1].toLowerCase()]){pos=POS[pm2[1].toLowerCase()];rest=rest.replace(/^[\]］】\s]+/,"").slice(pm2[0].length)}
+    const zh=rest.replace(/^[\s:：,，\-–—]+/,"").trim();
+    if(!w)continue;
     const esc2=w.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
-    return {w,pos:m[4]||"",ipa:(m[2]||m[3]||"").trim(),zh,ex:"",tag,match:"\\b"+esc2+"(?:s|es|d|ed|ing)?\\b"};
-  }).filter(Boolean);
+    out.push({w,pos,ipa,zh:CJK.test(zh)?zh:"",ex:"",tag,match:"\\b"+esc2+"(?:s|es|d|ed|ing)?\\b"});
+  }
+  // Chinese-only lines (two-column pages copied out of order): open-paren tails go to a word with an unclosed paren, the rest fill words still missing Chinese, in order
+  for(const o of orphans){
+    if(balance(o)<0){const t=out.find(w=>balance(w.zh)>0);if(t){t.zh+=o;continue}}
+    const t=out.find(w=>!w.zh);if(t)t.zh=o;
+  }
+  return out;
 }
 
 /* ========== timing: pause detection + alignment (runs on the phone, free) ========== */
@@ -288,7 +316,7 @@ function viewAddBook(){
     <label class="field">書<select id="bBook">${books.map(b=>`<option>${esc(b)}</option>`).join("")}<option value="__new">＋ 新增一本書</option></select></label>
     <label class="field">章節<input type="text" id="bUnit" placeholder="例如 Unit 3"></label>
    </div>
-   <section class="step"><h2>貼上單字清單</h2><p class="small muted" style="margin:0">一行一個字，後面可以接中文，例如「negotiate 協商」。用「原況文字」從書上複製最快。</p>
+   <section class="step"><h2>貼上單字清單</h2><p class="small muted" style="margin:0">一行一個字，後面可以接音標、詞性和中文，例如「negotiate 協商」或「1. trailer ［trela］n. 預告片」。用「原況文字」從書上複製最快，前面的編號會自動去掉。</p>
     <label class="sr" for="bList">單字清單</label><textarea class="in" id="bList" rows="6" style="font-size:16px;line-height:1.6"></textarea></section>
    <section class="step"><h2 id="bCount">預覽</h2><div class="box prev"><ul id="bPrev"><li class="muted small">貼上單字後會出現在這裡</li></ul></div>
     <span class="small muted">音標和英英解釋由免費線上字典自動補上；缺中文的字可以先空著，之後匯出給 Claude 補齊。</span></section>
@@ -343,7 +371,7 @@ function viewSettings(){
    </div>
    <h2 class="sec">單字卡</h2>
    <div class="box srow"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
-   <p class="note" style="margin-top:20px">Lemon Ear v1.6・${lessons.length} 課・${cards.length} 張單字卡</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.7・${lessons.length} 課・${cards.length} 張單字卡</p></div>`;
   $("#sRel").onclick=async()=>{settings.relay=$("#sRelay").value.trim().replace(/\/+$/,"");saveSettings();const m=$("#sRelMsg");m.style.color="";
     if(!settings.relay){m.textContent="已清除";return}m.textContent="測試中…";
     try{const r=await fetch(settings.relay+"/ping");const j=await r.json();if(!j.ok)throw new Error("not relay");m.style.color="var(--green)";m.textContent="可以用！"}

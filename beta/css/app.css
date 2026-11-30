@@ -269,3 +269,9 @@ html:not(.f-drive) .fd{display:none!important}
 .field{min-width:0}
 .field input[type=date],.field input[type=month]{-webkit-appearance:none;appearance:none;display:block;box-sizing:border-box;max-width:100%;min-height:42px;text-align:left}
 .field input::-webkit-date-and-time-value{text-align:left}
+
+/* draggable progress bars */
+.track.seek{touch-action:none;margin:0 6px}
+.track.seek::before{content:"";position:absolute;left:-8px;right:-8px;top:-14px;bottom:-14px}
+.track.seek>b{position:absolute;top:50%;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:var(--paper);border:2px solid var(--btn);box-shadow:0 1px 4px rgba(0,0,0,.2);pointer-events:none}
+.track.seek.drag>b{width:22px;height:22px;margin:-11px 0 0 -11px}

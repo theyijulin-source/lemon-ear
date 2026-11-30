@@ -258,6 +258,8 @@ async function analyzeSC(src,sents,wb,more,onStep){
   U.forEach((u,i)=>{if(!u.ref||!r[i])return;const [t,k]=u.ref;
     if(t==="s")at[k]=r[i];else if(t==="w"){wb[k].wS=r[i].s;wb[k].wE=r[i].e}else if(t==="ex"){wb[k].exS=r[i].s;wb[k].exE=r[i].e}else if(t==="m"){more[k].wS=r[i].s;more[k].wE=r[i].e}});
   const body=sents.map((s,i)=>i).filter(i=>sents[i].p!==-1&&at[i]);if(!body.length)throw new Error("align");
+  // keep the title line even when the opening could not be matched: it plays from the start up to the first sentence
+  sents.forEach((s,i)=>{if(s.p===-1&&!at[i]){const f=at[body[0]].s;at[i]={s:0,e:Math.max(0.5,f-0.3)}}});
   const out=sents.map((s,i)=>at[i]?{...s,...at[i]}:null).filter(Boolean);
   // this magazine reads about 3 syllables a second; much faster means the text holds more than this recording (e.g. the next day's part)
   const syl=body.reduce((a,i)=>a+sylCount(sents[i].t),0),span=at[body[body.length-1]].e-at[body[0]].s;
@@ -315,7 +317,7 @@ function askRelay(){return relayAsk||(relayAsk=new Promise(res=>{
   inp.onkeydown=e=>{if(e.key==="Enter")ov.querySelector("#mSave").click()};
 }).finally(()=>{relayAsk=null}))}
 function relayBase(){return (settings.relay||"").trim().replace(/\/+$/,"")}
-function relayAudio(u){return /^https:\/\/media\.ivy(fly)?\.com\.tw\//i.test(u||"")&&relayBase()?`${relayBase()}/audio?url=${encodeURIComponent(u)}`:u}
+function relayAudio(u){return /^https:\/\/(media\.ivy(fly)?\.com\.tw|studioclassroom\.soyong\.com\.tw)\//i.test(u||"")&&relayBase()?`${relayBase()}/audio?url=${encodeURIComponent(u)}`:u}
 async function relayPage(page){const r=await fetch(`${relayBase()}/page?url=${encodeURIComponent(page)}`);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||("HTTP "+r.status));return j}
 function ivyMeta(audio){const m=(audio||"").match(/Analytical(\d{3})(\d{2})/),f=(audio||"").match(/\/I-(\d\d)(\d\d)-/);if(!m)return {};
   const y=1911+ +m[1],mm=m[2];const o={issue:`${y}-${mm}`};if(f&&f[2]!=="00")o.date=`${y}-${f[1]}-${f[2]}`;return o}
@@ -399,7 +401,9 @@ function viewAddMag(){
     <label class="field">或貼上 QR 網址<input type="url" id="qUrl" placeholder="https://…" autocapitalize="off" autocomplete="off"></label>
    </section>
    <section class="step"><h2><b>2</b>課程資訊</h2>
-    <label class="field">標題<input type="text" id="fTitle" placeholder="例如 Agatha Christie (Day 1)"></label>
+    <label class="field">標題<input type="text" id="fTitle" placeholder="例如 The Case of the Vanishing Violin"></label>
+    <label class="field">小標（選填）<input type="text" id="fSub" placeholder="例如 Who would want to make a violin disappear?"></label>
+    <span class="small muted" style="margin-top:-4px">原音開頭會先唸標題和小標，填在這裡就不用貼進課文；連載第二天沒唸標題也沒關係，App 會自己略過。</span>
     <label class="field">分類<select id="fCat">${cats.map(c=>`<option>${esc(c)}</option>`).join("")}<option value="__new">＋ 新增分類</option></select></label>
     <div class="grid2">
      <label class="field">期別<input type="month" id="fIssue" value="${ym}"></label>
@@ -491,6 +495,9 @@ function viewAddMag(){
   $("#fWb").oninput=()=>$("#fText").oninput();
   $("#fGo").onclick=async()=>{
     const pg=readPage();const sents=splitSentences(pg.article);const title=$("#fTitle").value.trim();
+    // the recording opens with the title (and subtitle): give the aligner that line even when it isn't pasted
+    const sub=($("#fSub")?.value||"").trim();
+    if(title&&sents.length&&sents[0].p!==-1){const end=x=>/[.!?"”]$/.test(x)?x:x+".";sents.unshift({t:[title.replace(/\s*\((day|part)\s*\d+\)\s*$/i,""),sub].filter(Boolean).map(end).join(" "),p:-1})}
     if(!st.audio){toast("先掃 QR code 或選音檔");return}if(!sents.length){toast("先貼上課文");return}if(!title){toast("請填標題");$("#fTitle").focus();return}
     const btn=$("#fGo");btn.disabled=true;const msg=t=>{$("#fMsg").innerHTML=`<span class="anal">${mascot(44,"listen")}<span>${esc(t)}</span></span>`};
     const id="l-"+uid();let audio=st.audio;
@@ -514,7 +521,7 @@ function viewAddMag(){
     for(const w of l.words){if(!w.zh){const z=await zhDict(w.w.replace(/[.…⋯].*$/,"").trim());if(z){w.zh=z.zh;w.dict=true}}}
     [...new Set(sents.map(s=>s.t).join(" ").toLowerCase().match(/\b[a-z]/g)||[])].forEach(c=>zhShard(c));
     lessons.push(l);if(!saveLessons()){lessons.pop();btn.disabled=false;return}
-    toast(timing==="estimated"?"建好了！句子時間是估計的":tooLong?"建好了，但課文好像比音檔長很多，可能貼到另一天的段落。可以到編輯頁刪掉多的句子，或重新只貼這天的部分":"建好了！");go(`#/lesson/${encodeURIComponent(id)}/listen`);
+    toast(timing==="estimated"?(!relayBase()&&/studioclassroom/i.test(st.audio)?"建好了，但句子時間是估計的：空英的音檔要透過中繼站才能分析，請到「設定」填中繼站網址":"建好了！句子時間是估計的"):tooLong?"建好了，但課文好像比音檔長很多，可能貼到另一天的段落。可以到編輯頁刪掉多的句子，或重新只貼這天的部分":"建好了！");go(`#/lesson/${encodeURIComponent(id)}/listen`);
   };
 }
 route(/^\/add$/,viewAddMag,{full:true,nav:"add"});
@@ -584,7 +591,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.22${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.23${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});

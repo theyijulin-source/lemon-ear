@@ -43,9 +43,21 @@ function markSent(i,scroll=true){
   if(L&&i>=0){P(L.id).lastIdx=i;saveProg()}
   updateBar();
 }
+/* drag (or tap) a progress track to move through the recording */
+function makeSeek(tr,getDur,onMove,onDone){if(!tr)return;tr.classList.add("seek");tr.setAttribute("role","slider");tr.setAttribute("aria-label","播放進度");tr.tabIndex=0;
+  if(!tr.querySelector("b"))tr.appendChild(document.createElement("b"));
+  const at=e=>{const r=tr.getBoundingClientRect();return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*(getDur()||0)};
+  let drag=false;
+  tr.addEventListener("pointerdown",e=>{if(!getDur())return;drag=true;tr.classList.add("drag");try{tr.setPointerCapture(e.pointerId)}catch(x){}onMove(at(e));e.preventDefault()});
+  tr.addEventListener("pointermove",e=>{if(drag)onMove(at(e))});
+  const end=e=>{if(!drag)return;drag=false;tr.classList.remove("drag");onDone(at(e))};
+  tr.addEventListener("pointerup",end);tr.addEventListener("pointercancel",()=>{drag=false;tr.classList.remove("drag")});
+  tr.addEventListener("keydown",e=>{const d=getDur();if(!d)return;const cur=tr._t||0;if(e.key==="ArrowRight"){onDone(Math.min(d,cur+5));e.preventDefault()}if(e.key==="ArrowLeft"){onDone(Math.max(0,cur-5));e.preventDefault()}});
+  tr.dataset.seek="1"}
+function paintTrack(tr,t,d){if(!tr)return;const pc=d?Math.min(100,t/d*100):0;tr._t=t;tr.firstElementChild.style.width=pc+"%";const b=tr.querySelector("b");if(b)b.style.left=pc+"%"}
 function updateBar(){
-  const tr=$("#trk");if(!tr||!L)return;const dur=L.duration||au.duration||1;const t=au.currentTime||0;
-  tr.firstElementChild.style.width=Math.min(100,t/dur*100)+"%";$("#tNow").textContent=fmt(t);$("#tDur").textContent=fmt(dur);
+  const tr=$("#trk");if(!tr||!L||tr.classList.contains("drag"))return;const dur=L.duration||au.duration||1;const t=au.currentTime||0;
+  paintTrack(tr,t,dur);$("#tNow").textContent=fmt(t);$("#tDur").textContent=fmt(dur);
 }
 /* phones (iPhone especially) drop the first ~0.2 s after a jump: start a little early, inside the pause before the sentence, and only press play once the jump has landed */
 function leadIn(i){const S=SS(),s=S[i];if(!s)return 0;const prev=S[i-1];const room=prev?s.s-prev.e:s.s;return Math.max(0,Math.min(0.3,room-0.02))}
@@ -204,6 +216,11 @@ function viewLesson(id,tab){
   renderAdded();loadLessonAudio(L);
   const last=P(L.id).lastIdx;if(last>=0&&last<SS().length){markSent(last,false)}
   $("#play").onclick=()=>{if(ENG.on){stopEngine()}else startAt(Math.max(ENG.idx,0))};
+  { // progress bar: drag to a spot; playback picks up from the sentence there
+    const sentAt=t=>{const S=SS();let k=0;for(let i=0;i<S.length;i++)if(S[i].s<=t+0.05)k=i;return k};
+    const d=()=>L.duration||au.duration||0;
+    makeSeek($("#trk"),d,t=>{paintTrack($("#trk"),t,d());$("#tNow").textContent=fmt(t)},t=>{const k=sentAt(t);
+      if(ENG.on)startAt(k);else{au.currentTime=SS()[k]?SS()[k].s:t;markSent(k);ENG.idx=k;P(L.id).lastIdx=k;saveProg();updateBar()}});}
   $("#stop").onclick=()=>{stopEngine();au.currentTime=0;markSent(-1,false);P(L.id).lastIdx=-1;saveProg()};
   $("#prev").onclick=()=>{const i=Math.max(0,ENG.idx-1);if(ENG.on)startAt(i);else markSent(i)};
   $("#next").onclick=()=>{const i=Math.min(SS().length-1,ENG.idx+1);if(ENG.on)startAt(i);else markSent(i)};
@@ -225,7 +242,7 @@ async function viewExplain(ac){
   V().innerHTML=`<div class="wrap">${lessonHeader(L,"explain")}
   ${L.explainAudio?`<div class="box player">
     <div style="display:flex;justify-content:space-between;font-size:12px" class="muted"><span>老師講解・<span id="xDur">--:--</span></span>${p.exPos>5?`<span class="okc">從上次 ${fmt(p.exPos)} 繼續</span>`:""}</div>
-    <div class="track" id="xTrk" style="height:4px"><i></i></div>
+    <div class="track" id="xTrk" style="flex:none;margin:10px 6px"><i></i></div>
     <div style="display:flex;justify-content:space-between;font-size:11px;font-variant-numeric:tabular-nums" class="muted"><span id="xNow">0:00</span><span id="xAB"></span></div>
     <div class="row"><button class="icon" id="xBack" aria-label="倒退 10 秒">−10</button><button class="icon big" id="xPlay" aria-label="播放">${ICON.play}</button><button class="icon" id="xFwd" aria-label="快轉 10 秒">+10</button>
     <select id="xRate" aria-label="速度" style="height:38px;border:1px solid var(--line);border-radius:999px;background:var(--paper);font-size:13px;padding:0 8px"><option value="0.9">0.9×</option><option value="1" selected>1.0×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select>
@@ -241,7 +258,7 @@ async function viewExplain(ac){
   if(ex.dataset.lid!==L.id){ex.src=src;ex.dataset.lid=L.id;ex.addEventListener("loadedmetadata",()=>{if(p.exPos)ex.currentTime=p.exPos},{once:true})}
   let A=null,B=null,lastSave=0;
   const dur=()=>ex.duration||L.explainDuration||0;
-  const paint=()=>{const d=dur();$("#xDur").textContent=d?fmt(d):"--:--";$("#xNow").textContent=fmt(ex.currentTime);$("#xTrk").firstElementChild.style.width=(d?ex.currentTime/d*100:0)+"%";
+  const paint=()=>{const d=dur();$("#xDur").textContent=d?fmt(d):"--:--";$("#xNow").textContent=fmt(ex.currentTime);if(!$("#xTrk").classList.contains("drag"))paintTrack($("#xTrk"),ex.currentTime,d);
     $("#xPlay").innerHTML=ex.paused?ICON.play:ICON.pause;$("#xAB").textContent=A!=null?`A ${fmt(A)}${B!=null?" → B "+fmt(B):" → 按一下設 B"}`:"";
     const tr=$("#xTrk");$$("u",tr).forEach(u=>u.remove());if(d)p.bm.forEach(b=>{const u=document.createElement("u");u.style.left=(b.t/d*100)+"%";tr.appendChild(u)})};
   const renderBm=()=>{const el=$("#bms");p.bm.sort((a,b)=>a.t-b.t);el.innerHTML=p.bm.length?p.bm.map((b,i)=>`<div class="bm"><b data-go="${i}">${fmt(b.t)}</b><input data-note="${i}" value="${esc(b.note||"")}" placeholder="寫一句筆記（選填）" aria-label="書籤筆記"><button data-del="${i}" aria-label="刪除書籤">×</button></div>`).join(""):`<div class="bm muted" style="font-size:13px">聽到重點時按「加書籤」</div>`;paint()};
@@ -258,7 +275,7 @@ async function viewExplain(ac){
   ex.loop=!!settings.exLoop;
   $("#xLoop").onclick=()=>{settings.exLoop=!settings.exLoop;saveSettings();ex.loop=settings.exLoop;const b=$("#xLoop");b.setAttribute("aria-pressed",settings.exLoop);b.innerHTML=settings.exLoop?ICON.rep:ICON.rep1;toast(settings.exLoop?"講解循環播放":"講解播一次就停")};
   $("#xAb").onclick=()=>{if(A==null){A=ex.currentTime}else if(B==null){B=ex.currentTime>A?ex.currentTime:null;if(B==null)A=null}else{A=B=null}$("#xAb").setAttribute("aria-pressed",A!=null);paint()};
-  $("#xTrk").onclick=e=>{const r=e.currentTarget.getBoundingClientRect();if(dur())ex.currentTime=(e.clientX-r.left)/r.width*dur()};
+  makeSeek($("#xTrk"),dur,t=>{paintTrack($("#xTrk"),t,dur());$("#xNow").textContent=fmt(t)},t=>{ex.currentTime=t;paint()});
   $("#xBm").onclick=()=>{p.bm.push({t:ex.currentTime,note:""});saveProg();renderBm();const i=p.bm.findIndex(b=>Math.abs(b.t-ex.currentTime)<.01);const inp=$(`[data-note="${i}"]`);if(inp)inp.focus()};
   $("#bms").addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(g){ex.currentTime=p.bm[+g.dataset.go].t;ex.play().catch(()=>{})}const d=e.target.closest("[data-del]");if(d){p.bm.splice(+d.dataset.del,1);saveProg();renderBm()}});
   $("#bms").addEventListener("input",e=>{const n=e.target.closest("[data-note]");if(n){p.bm[+n.dataset.note].note=n.value;saveProg()}});

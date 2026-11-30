@@ -14,7 +14,7 @@ const APP_ORIGINS = [
   "https://theyijulin-source.github.io",
 ];
 const PAGE_HOSTS = ["www.ivy.com.tw", "ivy.com.tw", "studioclassroom.soyong.com.tw"];
-const AUDIO_HOSTS = ["media.ivy.com.tw", "media.ivyfly.com.tw"];
+const AUDIO_HOSTS = ["media.ivy.com.tw", "media.ivyfly.com.tw", "studioclassroom.soyong.com.tw"];
 
 export default {
   async fetch(request) {

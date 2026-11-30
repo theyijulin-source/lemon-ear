@@ -239,20 +239,22 @@ function scUnits(sents,wb,more){
   if(more.length){U.push({kind:"head",syl:5,skip:2});more.forEach((w,k)=>U.push({kind:"w",syl:sylCount(w.w),skip:4,ref:["m",k]}))}
   return U;
 }
+const ABC={src:null,ab:null};
 async function decodeSrc(src,onStep){
+  if(ABC.src===src&&ABC.ab)return ABC.ab;
   onStep&&onStep("下載音檔…");
   const r=await fetch(src);if(!r.ok)throw new Error("fetch");const buf=await r.arrayBuffer();
   onStep&&onStep("分析停頓…");
   const AC=window.AudioContext||window.webkitAudioContext;const ctx=new AC();
   const ab=await new Promise((res,rej)=>{const p=ctx.decodeAudioData(buf,res,rej);if(p&&p.then)p.then(res,rej)});
   try{ctx.close()}catch(e){}
-  return ab;
+  ABC.src=src;ABC.ab=ab;return ab;
 }
 /* re-time a lesson from sentence i on, keeping sentence i's start where the user put it */
 const DBC={id:null,db:null};
+async function lessonAB(l,onStep){const u=l.audio||"";const src=/^(idb|gdrive):/.test(u)?await audioSrc(u):relayAudio(u);if(!src)throw new Error("noaudio");return decodeSrc(src,onStep)}
 async function lessonDb(l,onStep){if(DBC.id===l.id&&DBC.db)return DBC.db;
-  const u=l.audio||"";const src=/^(idb|gdrive):/.test(u)?await audioSrc(u):relayAudio(u);if(!src)throw new Error("noaudio");
-  const ab=await decodeSrc(src,onStep);const db=envelopeDb(ab.getChannelData(0),ab.sampleRate);DBC.id=l.id;DBC.db=db;return db}
+  const ab=await lessonAB(l,onStep);const db=envelopeDb(ab.getChannelData(0),ab.sampleRate);DBC.id=l.id;DBC.db=db;return db}
 async function realignFrom(l,D,i,onStep){
   const db=await lessonDb(l,onStep);onStep&&onStep("重新對齊後面的句子…");await new Promise(r=>setTimeout(r,30));
   const S=D.sentences,t0=Math.max(0,+S[i].s||0),f0=Math.round(t0*100);if(f0>=db.length-50)throw new Error("end");
@@ -269,6 +271,61 @@ async function realignFrom(l,D,i,onStep){
     else if(t==="w"){wb[k].wS=a;wb[k].wE=b}else if(t==="ex"){wb[k].exS=a;wb[k].exE=b}else if(t==="m"){more[k].wS=a;more[k].wE=b}});
   if(i>0&&S[i-1].e>t0-0.02)S[i-1].e=Math.max(S[i-1].s,+(t0-0.02).toFixed(2));
   return moved}
+/* ===== speech recognition timing (test site): Whisper in the browser finds when each word is said ===== */
+let asrW=null;
+function asrWorker(){if(!asrW)asrW=new Worker("js/asr-worker.js",{type:"module"});return asrW}
+async function to16k(ab){const OC=window.OfflineAudioContext||window.webkitOfflineAudioContext;const oc=new OC(1,Math.ceil(ab.duration*16000),16000);
+  const s=oc.createBufferSource();s.buffer=ab;s.connect(oc.destination);s.start();const r=await oc.startRendering();return new Float32Array(r.getChannelData(0))}
+function asrRun(pcm,onStep){return new Promise((res,rej)=>{const w=asrWorker();const t0=Date.now();let tick=null;const stop=()=>clearInterval(tick);
+  w.onmessage=e=>{const m=e.data;
+    if(m.type==="download")onStep(`下載語音辨識模型 ${Math.round(m.loaded/m.total*100)}%（只有第一次要下載）`);
+    else if(m.type==="step"){if(!settings.asrModel){settings.asrModel=true;saveSettings()}onStep("語音辨識中…");tick=setInterval(()=>onStep(`語音辨識中，已經 ${Math.round((Date.now()-t0)/1000)} 秒（一課約 1–3 分鐘，請不要鎖螢幕）`),1000)}
+    else if(m.type==="done"){stop();res(m)}
+    else if(m.type==="error"){stop();try{w.terminate()}catch(x){}asrW=null;rej(new Error(m.msg))}};
+  w.onerror=e=>{stop();try{w.terminate()}catch(x){}asrW=null;rej(new Error(e.message||"worker"))};
+  w.postMessage({audio:pcm},[pcm.buffer])})}
+const asrToks=t=>String(t||"").toLowerCase().replace(/[’‘`]/g,"'").match(/[a-z0-9]+(?:'[a-z]+)?/g)||[];
+function asrSame(a,b){if(a===b)return true;const x=a.replace(/'s$|s$/,""),y=b.replace(/'s$|s$/,"");if(x===y&&x.length>2)return true;
+  if(a.length<4||b.length<4||Math.abs(a.length-b.length)>1)return false;
+  let i=0;while(i<a.length&&a[i]===b[i])i++;let j=0;while(j<a.length-i&&j<b.length-i&&a[a.length-1-j]===b[b.length-1-j])j++;return a.length-i-j<=1&&b.length-i-j<=1}
+/* ask once before the first model download */
+function asrConsent(){if(settings.asrModel)return true;return confirm("第一次使用要下載語音辨識模型（約 40 MB），建議連 Wi-Fi。模型只下載一次，之後辨識都在手機裡完成，音檔不會傳出去。要下載嗎？")}
+async function asrRetime(ab,S,wb,more,onStep){
+  let lock=null;try{lock=await navigator.wakeLock?.request("screen")}catch(e){}
+  try{
+  const r=await asrRun(await to16k(ab),onStep);onStep("把辨識結果對到課文…");await new Promise(z=>setTimeout(z,30));
+  const H=[];for(const c of r.chunks){const ts=c.timestamp||[];const a=ts[0];if(a==null)continue;const b=ts[1]??a+0.3;const w=asrToks(c.text);w.forEach((x,i)=>H.push({w:x,s:a+(b-a)*i/w.length,e:a+(b-a)*(i+1)/w.length}))}
+  const U=[];S.forEach((x,k)=>U.push({t:asrToks(x.t),ref:["s",k]}));
+  if(wb.length){U.push({t:["word","bank"]});wb.forEach((w,k)=>{U.push({t:asrToks(w.w),ref:["w",k]});if(w.ex)U.push({t:asrToks(w.ex),ref:["ex",k]})})}
+  if(more.length){U.push({t:["more","information"]});more.forEach((w,k)=>U.push({t:asrToks(w.w),ref:["m",k]}))}
+  const R=[];U.forEach((u,ui)=>u.t.forEach(w=>R.push({w,u:ui})));
+  const n=R.length,m=H.length;if(!n||!m)throw new Error("empty");
+  /* edit-distance alignment; extra recognised words before/after the text are free */
+  const W=m+1,D=new Float32Array((n+1)*W),B=new Uint8Array((n+1)*W);
+  for(let i=1;i<=n;i++){D[i*W]=i;B[i*W]=1}
+  for(let i=1;i<=n;i++)for(let j=1;j<=m;j++){const sub=D[(i-1)*W+j-1]+(asrSame(R[i-1].w,H[j-1].w)?0:1),del=D[(i-1)*W+j]+1,ins=D[i*W+j-1]+(i===n?0:1);
+    let v=sub,b=0;if(del<v){v=del;b=1}if(ins<v){v=ins;b=2}D[i*W+j]=v;B[i*W+j]=b}
+  let i=n,j=0;{let bv=Infinity;for(let q=0;q<=m;q++)if(D[n*W+q]<bv){bv=D[n*W+q];j=q}}
+  const hit=new Int32Array(n).fill(-1);
+  while(i>0&&j>0){const b=B[i*W+j];if(b===0){if(asrSame(R[i-1].w,H[j-1].w))hit[i-1]=j-1;i--;j--}else if(b===1)i--;else j--}
+  /* each line: first and last word that were heard */
+  const db=envelopeDb(ab.getChannelData(0),ab.sampleRate),C=pauseCands(db);
+  const snapS=t=>{let best=null,bd=0.36;for(const c of C){const d=Math.abs(c.e-t);if(c.e>=t-0.35&&c.e<=t+0.25&&d<bd){bd=d;best=c}}return best?best.e-0.06:t};
+  const snapE=t=>{let best=null,bd=0.36;for(const c of C){const d=Math.abs(c.s-t);if(c.s>=t-0.25&&c.s<=t+0.35&&d<bd){bd=d;best=c}}return best?best.s+0.1:t};
+  let off=0,ok=0,lines=0;const res=U.map(u=>{const idx=[];for(let q=0;q<u.t.length;q++)idx.push(off+q);off+=u.t.length;
+    const h=idx.filter(q=>hit[q]>=0);if(!u.ref)return null;lines++;
+    if(!h.length||h.length<Math.min(2,u.t.length)*0.5||h.length<u.t.length*0.3)return null;ok++;
+    const lead=h[0]-idx[0],trail=idx[idx.length-1]-h[h.length-1];
+    const s=Math.max(0,H[hit[h[0]]].s-lead*0.3),e=H[hit[h[h.length-1]]].e+trail*0.3;return {s:+snapS(s).toFixed(2),e:+snapE(e).toFixed(2)}});
+  /* sentences: keep the old time where recognition found nothing, and keep the order */
+  const old=S.map(x=>({s:x.s,e:x.e}));
+  U.forEach((u,ui)=>{const v=res[ui];if(!u.ref||!v)return;const [t,k]=u.ref;
+    if(t==="s"){S[k].s=v.s;S[k].e=Math.max(v.s+0.3,v.e)}else if(t==="w"){wb[k].wS=v.s;wb[k].wE=v.e}else if(t==="ex"){wb[k].exS=v.s;wb[k].exE=v.e}else if(t==="m"){more[k].wS=v.s;more[k].wE=v.e}});
+  for(let k=1;k<S.length;k++)if(S[k].s<=S[k-1].s+0.2){if(old[k].s>S[k-1].s+0.2){S[k].s=old[k].s;S[k].e=old[k].e}else{S[k].s=+(S[k-1].s+0.3).toFixed(2);S[k].e=Math.max(S[k].e,S[k].s+0.3)}}
+  for(let k=0;k<S.length-1;k++){if(S[k].e>S[k+1].s-0.02)S[k].e=+(S[k+1].s-0.02).toFixed(2);if(S[k].e<S[k].s+0.2)S[k].e=+(S[k].s+0.2).toFixed(2)}
+  return {ok,lines,coarse:r.coarse};
+  }finally{try{lock&&lock.release()}catch(e){}}
+}
 /* magazine lessons: sentences, then the Word Bank and More Information reading */
 async function analyzeSC(src,sents,wb,more,onStep){
   const ab=await decodeSrc(src,onStep);onStep&&onStep("對齊句子和單字…");
@@ -443,7 +500,8 @@ function viewAddMag(){
      <textarea class="in" id="fWb" rows="9" placeholder="engross (v) [ɛnˈgros] 使全神貫注&#10;My brother was engrossed in a comic book when I walked into his room.&#10;disbelief (n) [ˌdɪsbɪˈlif] 不相信，懷疑&#10;Frank stared at his mother in disbelief when she said they were moving.&#10;&#10;More Information&#10;fluster (v) [ˈflʌstɚ] 使慌亂&#10;&#10;Focus on Phrases&#10;lay eyes on 第一次看見&#10;carry out 進行；實行"></textarea>
      <label class="small" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="fWbAudio" checked style="margin-top:3px"><span>原音在課文後面會唸這些單字和例句（空中英語教室是這樣），幫我對好單字和例句的原音</span></label></div>
    </section>
-   <button class="btn block" id="fGo" style="margin-top:18px">建立課程</button>
+   <label class="small" style="display:flex;gap:8px;align-items:flex-start;margin-top:14px"><input type="checkbox" id="fAsr" ${settings.asr?"checked":""} style="margin-top:3px"><span>用語音辨識對時間（測試中，比較準）。第一次要下載約 40 MB 的模型，辨識一課約 1 到 3 分鐘，辨識都在手機裡完成。</span></label>
+   <button class="btn block" id="fGo" style="margin-top:14px">建立課程</button>
    <p class="note" id="fMsg">課程只存在這支手機</p></div>`;
   const setSt=(a,b,ok)=>{if(!$("#qSt"))return;$("#qSt").textContent=a;$("#qSt").style.color=ok?"var(--green)":"";$("#qSub").textContent=b||""};
   const resolveIvy=async k=>{
@@ -515,6 +573,7 @@ function viewAddMag(){
     $("#fCount").textContent=n?`已切成 ${n} 句${w?`・Word Bank ${w} 個`:""}${m?`・More Information ${m} 個`:""}${ph?`・片語 ${ph} 個`:""}`:""};
   $("#wbTog").onclick=()=>{$("#wbBox").hidden=false;$("#wbTog").hidden=true;$("#fWb").focus()};
   $("#fWb").oninput=()=>$("#fText").oninput();
+  $("#fAsr").onchange=e=>{settings.asr=e.target.checked;saveSettings()};
   $("#fGo").onclick=async()=>{
     const pg=readPage();const sents=splitSentences(pg.article);const title=$("#fTitle").value.trim();
     // the recording opens with the title (and subtitle): give the aligner that line even when it isn't pasted
@@ -536,6 +595,10 @@ function viewAddMag(){
       if(!ivy){const r=await analyzeSC(src,sents,readWb?wbW:[],readWb?moreW:[],step);timed=r.timed;tooLong=r.tooLong}
       else timed=await analyzeTiming(src,sents,step)}
     catch(e){try{timed=await analyzeTiming(src,sents,step)}catch(e2){timed=estimateTiming(sents,st.dur);timing="estimated"}}
+    let asrNote="";
+    if($("#fAsr")?.checked&&timing!=="estimated"&&asrConsent()){
+      try{const ab=await decodeSrc(src,step);const r=await asrRetime(ab,timed,readWb?wbW:[],readWb?moreW:[],t=>msg(t));if(r.ok)timing="asr";asrNote=r.ok?`（語音辨識對到 ${r.ok}/${r.lines} 行）`:"（語音辨識沒對到課文，先用一般的自動對時間）"}
+      catch(e){asrNote="（語音辨識沒有成功，先用一般的自動對時間）"}}
     const notes=[...(pg.tip?[{title:"Usage Tip",zh:pg.tip.replace(/\s*\n\s*/g," "),ex:""}]:[]),...(pg.key?[{title:"Key Point",zh:"",ex:pg.key.replace(/\s*\n\s*/g," ")}]:[])];
     const talk=pg.talk?pg.talk.split(/\n+/).map(x=>x.replace(/^[•●○◎\-–\s]+/,"").trim()).filter(Boolean):[];
     const l={format:"english-listening-lesson",version:1,id,category:$("#fCat").value,issue:$("#fIssue").value,date:$("#fDate").value,title,audio,explainAudio:st.explain||"",duration:+(st.dur||0).toFixed(2),timing,
@@ -543,7 +606,7 @@ function viewAddMag(){
     for(const w of l.words){if(!w.zh){const z=await zhDict(w.w.replace(/[.…⋯].*$/,"").trim());if(z){w.zh=z.zh;w.dict=true}}}
     [...new Set(sents.map(s=>s.t).join(" ").toLowerCase().match(/\b[a-z]/g)||[])].forEach(c=>zhShard(c));
     lessons.push(l);if(!saveLessons()){lessons.pop();btn.disabled=false;return}
-    toast(timing==="estimated"?(!relayBase()&&/studioclassroom/i.test(st.audio)?"建好了，但句子時間是估計的：空英的音檔要透過中繼站才能分析，請到「設定」填中繼站網址":"建好了！句子時間是估計的"):tooLong?"建好了，但課文好像比音檔長很多，可能貼到另一天的段落。可以到編輯頁刪掉多的句子，或重新只貼這天的部分":"建好了！");go(`#/lesson/${encodeURIComponent(id)}/listen`);
+    toast(timing==="estimated"?(!relayBase()&&/studioclassroom/i.test(st.audio)?"建好了，但句子時間是估計的：空英的音檔要透過中繼站才能分析，請到「設定」填中繼站網址":"建好了！句子時間是估計的"):tooLong?"建好了，但課文好像比音檔長很多，可能貼到另一天的段落。可以到編輯頁刪掉多的句子，或重新只貼這天的部分":"建好了！"+asrNote);go(`#/lesson/${encodeURIComponent(id)}/listen`);
   };
 }
 route(/^\/add$/,viewAddMag,{full:true,nav:"add"});
@@ -613,7 +676,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.26${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.27${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});

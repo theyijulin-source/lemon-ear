@@ -417,7 +417,15 @@ function viewEdit(id){
       $("#eIssue").onchange=e=>{D.issue=e.target.value;dirty=true};$("#eDate").onchange=e=>{D.date=e.target.value;dirty=true};
       $("#eCat").onchange=e=>{let v=e.target.value;if(v==="__new"){v=(prompt("新分類的名稱")||"").trim();if(!v){e.target.value=D.category;return}if(!settings.categories.includes(v)){settings.categories.push(v);saveSettings()}}D.category=v;dirty=true;draw()};
     }else if(tab==="sent"){
-      b.innerHTML=`<p class="small muted">改錯字、加減句子或分段。整課的音檔不會變，只會改字幕。</p>`+D.sentences.map(row).join("")+`<button class="ghost" id="eAddS">＋ 在最後加一句</button>`;
+      b.innerHTML=`<button class="ghost" id="eAsr">用語音辨識重新對時間（測試中）</button><p class="small muted">改錯字、加減句子或分段。整課的音檔不會變，只會改字幕。</p>`+D.sentences.map(row).join("")+`<button class="ghost" id="eAddS">＋ 在最後加一句</button>`;
+      $("#eAsr").onclick=async()=>{if(!asrConsent())return;
+        const ov=document.createElement("div");ov.className="modal";ov.innerHTML=`<div class="sheet" style="align-items:center;text-align:center">${mascot(54,"listen")}<b>重新對時間中…</b><span class="small muted" id="raS">準備音檔</span></div>`;document.body.appendChild(ov);
+        const st=t=>{const e=$("#raS");if(e)e.textContent=t};
+        try{const ab=await lessonAB(L,st);const sc=/studioclassroom/i.test(L.audio||"");
+          const r=await asrRetime(ab,D.sentences,sc?D.words.filter(w=>w.tag==="Word Bank"):[],sc?D.words.filter(w=>w.tag==="More"):[],st);
+          D.timing="asr";dirty=true;toast(`對好了（語音辨識對到 ${r.ok}/${r.lines} 行），記得按「儲存」`)}
+        catch(e){toast(/studioclassroom/i.test(L.audio||"")&&!relayBase()?"讀不到音檔（空英要設中繼站）":"語音辨識沒有成功："+String(e.message||e).slice(0,60))}
+        finally{ov.remove()}draw()};
       $("#eAddS").onclick=()=>{const l=D.sentences[D.sentences.length-1];const t=l?l.e:0;D.sentences.push({t:"",s:t,e:t,p:l?Math.max(0,l.p??0):0,_np:false});dirty=true;draw()};
     }else if(tab==="words"){
       const tags=[...new Set(D.words.map(w=>w.tag).filter(Boolean))];

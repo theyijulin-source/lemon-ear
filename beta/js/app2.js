@@ -366,9 +366,23 @@ function viewEdit(id){
   const toP=()=>{let c=0,first=true;D.sentences.forEach(s=>{if((s.p??0)<0){delete s._np;return}if(!first&&s._np)c++;s.p=c;first=false;delete s._np})};
   fromP();
   let tab=sessionStorage.getItem("el.etab")||"basic",dirty=false;
-  cleanup=()=>{stopEngine();ex.pause()};
+  cleanup=()=>{stopEngine();ex.pause();au.pause()};
   const T=[["basic","基本資料"],["sent","聽讀句子"],["words","單字"],["adv","進階"]];
   const n2=v=>v==null||v===""?"":(+v).toFixed(2);
+  const ft=v=>{v=+v||0;const m=Math.floor(v/60),x=(v-m*60).toFixed(1);return m+":"+(x<10?"0":"")+x};
+  let tapI=-1,openT=-1;
+  /* sentence i now starts where the user wants: re-time everything after it */
+  const realign=async(i,oldS)=>{const S=D.sentences;openT=i;
+    const pv=S[i-1];
+    if(pv&&S[i].s<=pv.s+0.2){if(oldS!=null)S[i].s=oldS;draw();toast("這個時間比上一句還早，請再試一次");return}
+    if(S[i].e<=S[i].s)S[i].e=+(S[i].s+0.5).toFixed(2);
+    const ov=document.createElement("div");ov.className="modal";ov.innerHTML=`<div class="sheet" style="align-items:center;text-align:center"><div class="notes-anim">${mascot(54,"listen")}</div><b id="raT">重新對齊中…</b><span class="small muted" id="raS">準備音檔</span></div>`;document.body.appendChild(ov);
+    try{const n=await realignFrom(L,D,i,t=>{const e=$("#raS");if(e)e.textContent=t});dirty=true;toast(`已從第 ${i+1} 句往後重新對齊（${n} 句有調整），記得按「儲存」`)}
+    catch(e){const d=oldS==null?0:(+S[i].s)-oldS;
+      if(d){for(let k=i+1;k<S.length;k++){S[k].s=+(S[k].s+d).toFixed(2);S[k].e=+(S[k].e+d).toFixed(2)}S[i].e=+(S[i].e+d).toFixed(2);dirty=true}
+      toast(/studioclassroom/i.test(L.audio||"")&&!relayBase()?"讀不到音檔來分析（空英要設中繼站），先把後面的句子一起往後推":d?"這次沒辦法重新分析，先把後面的句子一起平移":"這次沒辦法重新分析音檔")}
+    finally{ov.remove()}
+    draw()};
   const back=`#/lesson/${encodeURIComponent(id)}/listen`;
   V().innerHTML=`<div class="wrap"><div class="lhead"><div class="ttl"><a class="back" href="${back}" id="eBack" aria-label="返回">${ICON.back}</a><div style="flex:1;min-width:0;display:flex;flex-direction:column"><span class="en">編輯課程</span><span class="small muted">${esc(orig.title)}</span></div><button class="btn" id="eSave">儲存</button></div>
    <nav class="seg" id="eTabs">${T.map(([k,n])=>`<a href="javascript:void 0" data-et="${k}">${n}</a>`).join("")}</nav></div><div id="eBody" style="padding:14px 0 40px;display:flex;flex-direction:column;gap:10px"></div></div>`;
@@ -377,7 +391,11 @@ function viewEdit(id){
     return `<div class="box" data-si="${i}" style="padding:12px;display:flex;flex-direction:column;gap:8px">
      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b class="small">第 ${i+1} 句${isT?"・標題":""}</b>${!isT&&i>0?`<label class="small" style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-k="np" ${np?"checked":""}>另起一段</label>`:""}<span style="flex:1"></span><button class="icon" data-play aria-label="聽這句" style="width:32px;height:32px">${ICON.play}</button></div>
      <textarea class="in en" data-k="t" rows="2" style="font-size:16px">${esc(s.t)}</textarea>
-     <details><summary class="small muted">時間（秒）</summary><div style="display:flex;gap:8px;margin-top:6px"><label class="field" style="flex:1">開始<input type="number" step="0.01" inputmode="decimal" data-k="s" value="${n2(s.s)}"></label><label class="field" style="flex:1">結束<input type="number" step="0.01" inputmode="decimal" data-k="e" value="${n2(s.e)}"></label></div></details>
+     <details ${openT===i?"open":""}><summary class="small muted">時間 ${ft(s.s)} – ${ft(s.e)}</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">
+      <span class="small muted">數字是這句在整個音檔裡從第幾秒開始、到第幾秒結束（例如 75.30 就是 1 分 15.3 秒）。</span>
+      <div style="display:flex;gap:8px"><label class="field" style="flex:1">開始（秒）<input type="number" step="0.01" inputmode="decimal" data-k="s" value="${n2(s.s)}"></label><label class="field" style="flex:1">結束（秒）<input type="number" step="0.01" inputmode="decimal" data-k="e" value="${n2(s.e)}"></label></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini" data-tap>${tapI===i?"聽到這句開頭就按我":"邊聽邊抓開始時間"}</button><button class="mini" data-realign>從這句往後重新對齊</button></div>
+      <span class="small muted">改了開始時間，這句之後的句子和單字會自動重新對齊。</span></div></details>
      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini" data-ins>＋ 下面加一句</button>${i<D.sentences.length-1?`<button class="mini" data-merge>和下一句合併</button>`:""}<button class="mini" data-del style="color:var(--err)">刪除這句</button></div></div>`};
   const wrow=(w,i)=>`<div class="box" data-wi="${i}" style="padding:12px;display:flex;flex-direction:column;gap:8px">
      <div style="display:flex;gap:8px"><label class="field" style="flex:2">單字／片語<input data-k="w" value="${esc(w.w||"")}" autocapitalize="off" spellcheck="false"></label><label class="field" style="flex:1">詞性<input data-k="pos" value="${esc(w.pos||"")}" autocapitalize="off"></label></div>
@@ -426,10 +444,16 @@ function viewEdit(id){
   $("#eBody").addEventListener("click",e=>{const sr=e.target.closest("[data-si]"),wr=e.target.closest("[data-wi]");
     if(sr){const i=+sr.dataset.si,S=D.sentences,s=S[i];
       if(e.target.closest("[data-play]")){if(s.e>s.s)playSpan(L,s.s,s.e);else toast("這句還沒有時間");return}
+      if(e.target.closest("[data-tap]")){
+        if(tapI!==i){(async()=>{stopEngine();ex.pause();span=null;if(!await loadLessonAudio(L)){toast("找不到這課的音檔");return}au.playbackRate=1;tapI=i;openT=i;draw();seekPlay(au,Math.max(0,(+s.s||0)-4),()=>toast("音檔播不出來"));toast("從這句前 4 秒開始播，聽到這句第一個字就按")})();return}
+        const old=+s.s||0;const t=Math.max(0,+(au.currentTime-0.2).toFixed(2));au.pause();tapI=-1;s.s=t;if(s.e<=t)s.e=t+0.5;realign(i,old);return}
+      if(e.target.closest("[data-realign]")){realign(i,null);return}
       if(e.target.closest("[data-ins]")){const m=+(((s.s||0)+(s.e||0))/2).toFixed(2);const old=s.e;s.e=m;S.splice(i+1,0,{t:"",s:m,e:old,p:Math.max(0,s.p??0),_np:false});dirty=true;draw();const f=$(`[data-si="${i+1}"] [data-k="t"]`);if(f)f.focus();toast("新的一句先用這句後半段的時間");return}
       if(e.target.closest("[data-merge]")){const n=S[i+1];s.t=(s.t+" "+n.t).trim();s.e=n.e;S.splice(i+1,1);dirty=true;draw();return}
       if(e.target.closest("[data-del]")){if(!confirm("刪除這句？"))return;S.splice(i,1);dirty=true;draw();return}}
     if(wr&&e.target.closest("[data-wdel]")){const w=D.words[+wr.dataset.wi];if(!confirm(`刪除「${w.w||"這個字"}」？`))return;D.words.splice(+wr.dataset.wi,1);dirty=true;draw()}});
+  $("#eBody").addEventListener("focusin",e=>{const t=e.target;if(t.dataset&&t.dataset.k==="s")t.dataset.old=t.value});
+  $("#eBody").addEventListener("change",e=>{const t=e.target;if(t.dataset.k!=="s")return;const sr=t.closest("[data-si]");if(!sr)return;const v=parseFloat(t.value),o=parseFloat(t.dataset.old);if(isNaN(v)||v===o)return;realign(+sr.dataset.si,isNaN(o)?null:o)});
   $("#eBack").onclick=e=>{if(dirty&&!confirm("還沒儲存，確定要離開嗎？"))e.preventDefault()};
   $("#eSave").onclick=()=>{
     D.sentences=D.sentences.filter(s=>String(s.t||"").trim());D.sentences.forEach(s=>{s.t=s.t.trim();s.s=+s.s||0;s.e=+s.e||0;if(s.e<s.s)s.e=s.s});

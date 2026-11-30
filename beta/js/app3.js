@@ -248,6 +248,27 @@ async function decodeSrc(src,onStep){
   try{ctx.close()}catch(e){}
   return ab;
 }
+/* re-time a lesson from sentence i on, keeping sentence i's start where the user put it */
+const DBC={id:null,db:null};
+async function lessonDb(l,onStep){if(DBC.id===l.id&&DBC.db)return DBC.db;
+  const u=l.audio||"";const src=/^(idb|gdrive):/.test(u)?await audioSrc(u):relayAudio(u);if(!src)throw new Error("noaudio");
+  const ab=await decodeSrc(src,onStep);const db=envelopeDb(ab.getChannelData(0),ab.sampleRate);DBC.id=l.id;DBC.db=db;return db}
+async function realignFrom(l,D,i,onStep){
+  const db=await lessonDb(l,onStep);onStep&&onStep("重新對齊後面的句子…");await new Promise(r=>setTimeout(r,30));
+  const S=D.sentences,t0=Math.max(0,+S[i].s||0),f0=Math.round(t0*100);if(f0>=db.length-50)throw new Error("end");
+  const sc=/studioclassroom/i.test(l.audio||"");
+  const wb=sc?D.words.filter(w=>w.tag==="Word Bank"):[],more=sc?D.words.filter(w=>w.tag==="More"):[];
+  const U=[];
+  for(let k=i;k<S.length;k++){const t=(S[k].p??0)<0;U.push({kind:t?"title":"sent",syl:sylCount(S[k].t),skip:null,ref:["s",k]});if(t)U.push({kind:"gap",syl:0,skip:0})}
+  if(wb.length||more.length)U.push({kind:"gap",syl:0,skip:0});
+  if(wb.length){U.push({kind:"head",syl:2,skip:2});wb.forEach((w,k)=>{U.push({kind:"w",syl:sylCount(w.w),skip:6,ref:["w",k]});if(w.ex)U.push({kind:"ex",syl:sylCount(w.ex),skip:6+sylCount(w.ex)*0.5,ref:["ex",k]})})}
+  if(more.length){U.push({kind:"head",syl:5,skip:2});more.forEach((w,k)=>U.push({kind:"w",syl:sylCount(w.w),skip:4,ref:["m",k]}))}
+  const r=alignUnits(db.subarray(f0),U),T=x=>+(x+t0).toFixed(2);let moved=0;
+  U.forEach((u,j)=>{if(!u.ref||!r[j])return;const [t,k]=u.ref,a=T(r[j].s),b=T(r[j].e);
+    if(t==="s"){const x=S[k];if(k===i){x.e=b}else{if(Math.abs(x.s-a)>0.05)moved++;x.s=a;x.e=b}}
+    else if(t==="w"){wb[k].wS=a;wb[k].wE=b}else if(t==="ex"){wb[k].exS=a;wb[k].exE=b}else if(t==="m"){more[k].wS=a;more[k].wE=b}});
+  if(i>0&&S[i-1].e>t0-0.02)S[i-1].e=Math.max(S[i-1].s,+(t0-0.02).toFixed(2));
+  return moved}
 /* magazine lessons: sentences, then the Word Bank and More Information reading */
 async function analyzeSC(src,sents,wb,more,onStep){
   const ab=await decodeSrc(src,onStep);onStep&&onStep("對齊句子和單字…");
@@ -592,7 +613,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.25${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.26${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});

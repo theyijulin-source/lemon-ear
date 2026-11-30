@@ -377,7 +377,7 @@ async function scanQR(){
 }
 async function scanFromCamera(){
   const s=await scanQR();if(!s)return null;
-  let stream;try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}})}catch(e){toast("沒辦法開相機，可以改用「從相片讀」或貼網址");return null}
+  let stream;try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"}})}catch(e){toast("沒辦法開相機，可以改貼網址");return null}
   const ov=document.createElement("div");ov.id="cam";ov.innerHTML=`<video playsinline muted></video><p>把 QR code 對準畫面</p><button class="btn">取消</button>`;document.body.appendChild(ov);
   const v=ov.querySelector("video");v.srcObject=stream;await v.play().catch(()=>{});
   return new Promise(res=>{let stop=false;const end=val=>{stop=true;stream.getTracks().forEach(t=>t.stop());ov.remove();res(val)};
@@ -396,7 +396,7 @@ function viewAddMag(){
   V().innerHTML=`<div class="wrap" style="max-width:640px">${addHeader("mag")}
    <section class="step"><h2><b>1</b>掃 QR code</h2>
     <div class="box qrbox"><div class="ic">${ICON.qr}</div><div style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0"><b id="qSt" style="font-size:14px">還沒有音檔</b><span class="small muted" id="qSub">掃雜誌上的 QR code，或貼上網址</span></div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="qCam">掃描 QR</button><button class="ghost" id="qPic">從相片讀</button><button class="ghost" id="qFile">選手機裡的音檔</button><button class="ghost fd" id="qDrv">從 Google Drive 選</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="qCam">掃描 QR</button><button class="ghost" id="qPic" hidden>從相片讀</button><button class="ghost" id="qFile" hidden>選手機裡的音檔</button><button class="ghost fd" id="qDrv">從 Google Drive 選</button></div>
     <div class="box" id="drvBox" hidden style="padding:12px;display:flex;flex-direction:column;gap:8px"><div class="small muted" id="drvPath"></div><div class="list" id="drvList" style="max-height:300px;overflow:auto"></div></div>
     <label class="field">或貼上 QR 網址<input type="url" id="qUrl" placeholder="https://…" autocapitalize="off" autocomplete="off"></label>
    </section>
@@ -466,7 +466,7 @@ function viewAddMag(){
       if(d){st.audio=a;st.dur=d;st.explain=`${k.origin}/${k.seg}/MP3_More/${code}/${k.id}.mp3`;st.exDur=await probe(st.explain);if(!st.exDur)st.explain="";
         if(off){$("#fIssue").value=shiftMonth(base,off)}
         setSt("已讀到原音",`朗讀 ${fmt(d)}${st.exDur?"・講解 "+fmt(st.exDur):"・沒有講解"}`,true);return}}
-    st.audio="";setSt("讀不到原音","請確認「期別」選對月份，或改選手機裡的音檔");
+    st.audio="";setSt("讀不到原音","請確認「期別」選對月份");
   };
   const useLink=t=>{st.link=parseLink(t);st.local=null;st.gid=null;$("#qUrl").value=t||"";resolve()};
   $("#qCam").onclick=async()=>{const r=await scanFromCamera();if(r)useLink(r)};
@@ -498,7 +498,7 @@ function viewAddMag(){
     const pg=readPage();const sents=splitSentences(pg.article);const title=$("#fTitle").value.trim();
     // the recording opens with the title (and subtitle): give the aligner that line even when it isn't pasted
     const sub=($("#fSub")?.value||"").trim();
-    if(title&&sents.length&&sents[0].p!==-1){const end=x=>/[.!?"”]$/.test(x)?x:x+".";sents.unshift({t:[title.replace(/\s*\((day|part)\s*\d+\)\s*$/i,""),sub].filter(Boolean).map(end).join(" "),p:-1})}
+    if(title&&sents.length&&sents[0].p!==-1){const end=x=>/[.!?"”]$/.test(x)?x:x+".";sents.unshift({t:[title.replace(/\s*[-–—:(（]?\s*(day|part)\s*\d+\s*[)）]?\s*$/i,""),sub].filter(Boolean).map(end).join(" "),p:-1})}
     if(!st.audio){toast("先掃 QR code 或選音檔");return}if(!sents.length){toast("先貼上課文");return}if(!title){toast("請填標題");$("#fTitle").focus();return}
     const btn=$("#fGo");btn.disabled=true;const msg=t=>{$("#fMsg").innerHTML=`<span class="anal">${mascot(44,"listen")}<span>${esc(t)}</span></span>`};
     const id="l-"+uid();let audio=st.audio;
@@ -592,7 +592,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.24${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.25${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});

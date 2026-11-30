@@ -112,6 +112,12 @@ function sayWord(l,word){const w=wbOf(l,word);if(w&&w.wAudio){playUrl(w.wAudio);
 const exBlock=(l,w,label)=>{const wb=wbOf(l,w.w||w.head);if(!w.ex)return "";
   if(wb&&(wb.exS!=null||wb.exAudio)&&wb.ex===w.ex)return `<div class="src" style="font-size:14px"><button class="icon big" data-exclip="${esc(wb.w)}" aria-label="聽例句原音" style="width:30px;height:30px">${ICON.play}</button><span><span class="small muted" style="font-family:var(--sans)">${label||"例句・原音"}</span><br><i>${esc(w.ex)}</i></span></div>`;
   return "";};
+/* Ivy words come with more examples (each with its own audio) and level tags */
+const lvTags=b=>b&&b.levels&&b.levels.length?b.levels.map(x=>`<span class="lvtag">${esc(x)}</span>`).join(""):"";
+const exRow=x=>`<div class="src" style="font-size:14px">${x.audio?`<button class="icon big" data-exurl="${esc(x.audio)}" aria-label="聽例句原音" style="width:30px;height:30px">${ICON.play}</button>`:""}<span><i>${esc(x.en)}</i>${x.zh?`<br><span class="small muted">${esc(x.zh)}</span>`:""}</span></div>`;
+function moreEx(l,w,fold){const b=wbOf(l,w.w||w.head);const xs=b&&b.more||[];if(!xs.length)return "";
+  const rows=xs.map(exRow).join("");return fold?`<details class="moreex"><summary class="small">還有 ${xs.length} 個例句</summary>${rows}</details>`:rows}
+const levelsOf=w=>{const b=wbOf(L,w.w||w.head);return b&&b.levels?b.levels.slice():[]};
 function stopEngine(){span=null;ENG.on=false;ENG.pauseAfter=false;clearTimeout(ENG.timer);ENG.timer=null;cancelAnimationFrame(ENG.raf);au.pause();setPlayIcon()}
 function finishLesson(){stopEngine();if(!L)return;const p=P(L.id);if(!p.listened){p.listened=true;saveProg()}logToday("listened");const n=streak();celebrate("整課聽完了！",n>1?`已經連續學習 ${n} 天`:"今天的耳朵有運動到")}
 function mediaSession(l){
@@ -137,10 +143,10 @@ function wordInfo(el){
 }
 function tipHtml(w,sentIdx){
   const has=findCard(w.head);
-  return `<div class="wd-h"><span class="en">${esc(w.head)}</span><span class="small muted">${esc(w.pos?w.pos+(/\.$/.test(w.pos)||/[^\x00-\x7f]/.test(w.pos)?"":"."):"")} ${w.ipa?"["+esc(w.ipa)+"]":""}</span>${w.wb?'<span class="wbtag">Word Bank</span>':""}${w.src!=="mag"?srcTag(w.src):""}<button class="icon wd-say" data-say="${esc(w.head)}" aria-label="播放發音">${ICON.spk}</button></div>
+  return `<div class="wd-h"><span class="en">${esc(w.head)}</span><span class="small muted">${esc(w.pos?w.pos+(/\.$/.test(w.pos)||/[^\x00-\x7f]/.test(w.pos)?"":"."):"")} ${w.ipa?"["+esc(w.ipa)+"]":""}</span>${w.wb?'<span class="wbtag">Word Bank</span>':""}${w.src!=="mag"?srcTag(w.src):""}${w.wb?lvTags(wbOf(L,w.head)):""}<button class="icon wd-say" data-say="${esc(w.head)}" aria-label="播放發音">${ICON.spk}</button></div>
   ${w.zh?`<span class="wd-zh">${esc(w.zh)}</span>`:w.ready?"":`<span class="small muted">查字典中…</span>`}
   ${w.note&&w.note!==w.ex?`<span style="font-size:13px">${w.noteAi&&w.src==="mag"?AITAG+" ":""}${esc(w.note)}</span>`:""}
-  ${exBlock(L,w)||(w.ex?`<span class="wd-ex">${w.exAi&&w.src==="mag"?AITAG+" ":""}${esc(w.ex)}</span>`:"")}
+  ${exBlock(L,w)||(w.ex?`<span class="wd-ex">${w.exAi&&w.src==="mag"?AITAG+" ":""}${esc(w.ex)}</span>`:"")}${w.wb?moreEx(L,w,true):""}
   ${!w.zh&&w.ready?`<span class="small muted">還沒有中文，可以先加入，之後匯出給 Claude 補。</span>`:""}
   ${sentIdx>=0&&L.sentences[sentIdx]?`<div class="src" style="font-size:14px"><button class="icon big" data-tclip aria-label="聽課文原句" style="width:30px;height:30px">${ICON.play}</button><span><span class="small muted" style="font-family:var(--sans)">課文原句</span><br>${esc(L.sentences[sentIdx].t).replace(new RegExp("\\b("+w.surf.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")\\b","i"),"<b>$1</b>")}</span></div>`:""}
   ${has?`<button class="mini" data-rmcard="${has.id}" style="align-self:flex-start">✓ 已在單字卡・移除</button>`:`<button class="btn" data-addcard="${sentIdx}" style="border-radius:10px;margin-top:4px">＋ 加入單字卡</button>`}`;
@@ -163,9 +169,10 @@ async function showWord(el){
 function bindTip(root,w,sentIdx){
   const s=root.querySelector("[data-say]");if(s)s.onclick=e=>{e.stopPropagation();sayWord(L,w.head)};
   const xc=root.querySelector("[data-exclip]");if(xc)xc.onclick=e=>{e.stopPropagation();const b=wbOf(L,xc.dataset.exclip);if(b)playEx(L,b)};
+  root.querySelectorAll("[data-exurl]").forEach(x=>x.onclick=e=>{e.stopPropagation();playUrl(x.dataset.exurl)});
   const tc=root.querySelector("[data-tclip]");if(tc)tc.onclick=e=>{e.stopPropagation();startAt(sentIdx,true)};
   const a=root.querySelector("[data-addcard]");if(a)a.onclick=e=>{e.stopPropagation();
-    addCard({w:w.head,pos:w.pos||"",ipa:w.ipa||"",zh:w.zh||"",def:w.note||"",ex:w.ex||"",tag:w.wb?"Word Bank":"",src:w.src||"",defSrc:w.note?(w.src==="dict"?"dict":"ai"):"",kind:"mag",lessonId:L.id,sent:sentIdx,cat:L.category||"",from:L.title});
+    addCard({w:w.head,pos:w.pos||"",ipa:w.ipa||"",zh:w.zh||"",def:w.note||"",ex:w.ex||"",tag:w.wb?"Word Bank":"",levels:w.wb?levelsOf(w):[],src:w.src||"",defSrc:w.note?(w.src==="dict"?"dict":"ai"):"",kind:"mag",lessonId:L.id,sent:sentIdx,cat:L.category||"",from:L.title});
     toast(`已加入「${w.head}」`);root.innerHTML=tipHtml(w,sentIdx);bindTip(root,w,sentIdx);renderAdded()};
   const r=root.querySelector("[data-rmcard]");if(r)r.onclick=e=>{e.stopPropagation();removeCard(r.dataset.rmcard,()=>{renderAdded()});root.innerHTML=tipHtml(w,sentIdx);bindTip(root,w,sentIdx)};
 }
@@ -284,7 +291,7 @@ async function viewExplain(ac){
 }
 function kwRow(w,i){const c=findCard(w.w);return `<div class="kw"><span style="flex:1;min-width:0"><span class="en">${esc(w.w)}</span>　<span style="font-size:13px">${esc(w.zh||"")}</span>${w.ai?" "+AITAG:""}</span>${c?`<span class="small okc">已加入</span>`:`<button class="mini" data-kadd="${i}">＋單字卡</button>`}</div>`}
 function sentOf(w){let re;try{re=new RegExp(w.match||("\\b"+w.w+"\\b"),"i")}catch(e){return -1}return L.sentences.findIndex(s=>re.test(s.t))}
-function cardFromWord(w){return addCard({w:w.w,pos:w.pos||"",ipa:w.ipa||"",zh:w.zh||"",def:"",ex:w.ex||"",tag:w.tag||"",src:w.ai?"ai":"mag",kind:"mag",lessonId:L.id,sent:sentOf(w),cat:L.category||"",from:L.title})}
+function cardFromWord(w){return addCard({w:w.w,pos:w.pos||"",ipa:w.ipa||"",zh:w.zh||"",def:"",ex:w.ex||"",tag:w.tag||"",levels:w.levels||[],src:w.ai?"ai":"mag",kind:"mag",lessonId:L.id,sent:sentOf(w),cat:L.category||"",from:L.title})}
 function bindKw(){const k=$("#kws");if(!k)return;k.onclick=e=>{const b=e.target.closest("[data-kadd]");if(!b)return;const w=L.words[+b.dataset.kadd];cardFromWord(w);toast(`已加入「${w.w}」`);b.outerHTML=`<span class="small okc">已加入</span>`}}
 
 /* words tab */
@@ -294,9 +301,9 @@ function viewWords(ac){
   cards.filter(c=>c.lessonId===L.id&&!known.has(c.w.toLowerCase())).forEach(c=>ws.push({w:c.w,pos:c.pos,ipa:c.ipa,zh:c.zh,ex:c.ex,tag:"我加的",src:c.sent,own:true,ai:c.src==="ai",dict:c.src==="dict"}));
   const draw=()=>{
     $("#wl").innerHTML=ws.length?ws.map((w,i)=>{const c=findCard(w.w);const s=w.src>=0?L.sentences[w.src]:null;
-     return `<div class="wcard"><div class="top"><span class="en">${esc(w.w)}</span><span class="small muted">${esc(w.pos||"")} ${w.ipa?"["+esc(w.ipa)+"]":""}</span>${w.tag?`<span class="wbtag">${esc(w.tag)}</span>`:""}</div>
+     return `<div class="wcard"><div class="top"><span class="en">${esc(w.w)}</span><span class="small muted">${esc(w.pos||"")} ${w.ipa?"["+esc(w.ipa)+"]":""}</span>${w.tag?`<span class="wbtag">${esc(w.tag)}</span>`:""}${w.own?"":lvTags(w)}</div>
      <span class="zh" style="font-size:16px;font-weight:700;color:var(--acc)">${w.zh?esc(w.zh):'<span class="miss-zh">缺中文</span>'} ${w.ai?AITAG:w.dict?DICTTAG:""}</span>
-     ${exBlock(L,w)||(w.ex?`<span class="wd-ex">${esc(w.ex)}</span>`:"")}${w.exZh?`<span class="small muted">${esc(w.exZh)}</span>`:""}
+     ${exBlock(L,w)||(w.ex?`<span class="wd-ex">${esc(w.ex)}</span>`:"")}${w.exZh?`<span class="small muted">${esc(w.exZh)}</span>`:""}${w.own?"":moreEx(L,w)}
      ${s?`<span class="en" style="font-size:15px;color:var(--muted)">${esc(s.t)}</span>`:""}
      <div class="acts">${s?`<button class="mini" data-clip="${w.src}">▶ 聽課文原句</button>`:""}<button class="mini" data-say="${esc(w.w)}">🔊 單字</button>${c?`<button class="mini" data-rm="${c.id}">✓ 已在單字卡・移除</button>`:`<button class="mini" data-add="${i}" style="background:var(--btn);border-color:var(--btn);color:var(--btntxt);font-weight:700">＋ 加入單字卡</button>`}</div></div>`}).join(""):`<div class="empty">這課還沒有單字。到「聽讀」點課文裡的單字就能加入。</div>`;
   };
@@ -310,6 +317,7 @@ function viewWords(ac){
     const c=e.target.closest("[data-clip]");if(c){startAt(+c.dataset.clip,true);return}
     const s=e.target.closest("[data-say]");if(s){sayWord(L,s.dataset.say);return}
     const xc=e.target.closest("[data-exclip]");if(xc){const b=wbOf(L,xc.dataset.exclip);if(b)playEx(L,b);return}
+    const xu=e.target.closest("[data-exurl]");if(xu){playUrl(xu.dataset.exurl);return}
     const a=e.target.closest("[data-add]");if(a){const w=ws[+a.dataset.add];if(w.own)addCard({w:w.w,pos:w.pos,ipa:w.ipa,zh:w.zh,ex:w.ex,src:w.ai?"ai":w.dict?"dict":"",kind:"mag",lessonId:L.id,sent:w.src,cat:L.category,from:L.title});else cardFromWord(w);toast(`已加入「${w.w}」`);draw();return}
     const r=e.target.closest("[data-rm]");if(r){removeCard(r.dataset.rm,draw)}
   };

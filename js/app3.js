@@ -79,12 +79,18 @@ const ABBR=/\b(Mr|Mrs|Ms|Dr|St|Jr|Sr|Prof|Mt|vs|etc|No|Vol|e\.g|i\.e|a\.m|p\.m|U
 function splitSentences(text){
   // drop page furniture Live Text picks up: section labels and dates in capitals, bylines, design credits, line numbers
   const junk=l=>{const t=l.trim();return /^(by\s+[A-Z]|page design|illustrated by|photo)/i.test(t)||/^\d{1,2}$/.test(t)||(t.length<40&&/[A-Z]/.test(t)&&!/[a-z]/.test(t))};
-  const raw=text.replace(/\r/g,"").replace(/-\n(?=[a-z])/g,"").split(/\n\s*\n/).map(p=>p.split("\n").filter(l=>!junk(l)).join("\n").trim()).filter(Boolean);
+  // dialogue: a stage direction like "(in the coffee shop)" is not read; a name on its own line belongs to the next line;
+  // each speaker turn and each "Conversation A" heading becomes its own paragraph
+  text=String(text||"").replace(/\r/g,"");if(FEAT.dialog)text=text.split("\n").filter(l=>!/^\s*[(（][^)）]*[)）]\s*$/.test(l)).join("\n")
+    .replace(/^(\s*[A-Z][A-Za-z.'’]{1,14}\s*[:：])\s*\n\s*/gm,"$1 ")
+    .replace(/\n(?=\s*[A-Z][A-Za-z.'’]{1,14}\s*[:：]\s*\S)/g,"\n\n")
+    .replace(/^\s*(Conversation\s+[A-Z0-9])\s*[.:]?\s*$/gim,"\n$1.\n");
+  const raw=text.replace(/-\n(?=[a-z])/g,"").split(/\n\s*\n/).map(p=>p.split("\n").filter(l=>!junk(l)).join("\n").trim()).filter(Boolean);
   // a first paragraph whose first line is a Title Case heading is the title (+ subtitle): the recording reads it before the music
   const titleCase=l=>{const w=(l.match(/[A-Za-z][A-Za-z'’-]*/g)||[]).filter(x=>x.length>3);return w.length>=1&&w.filter(x=>/^[A-Z]/.test(x)).length>=Math.ceil(w.length*0.7)&&!/[.!?]["”]?$/.test(l.trim())&&l.trim().length<80};
   let title=null;if(raw.length>1&&raw[0].length<200&&titleCase(raw[0].split("\n")[0])){title=raw.shift().split("\n").map(x=>x.trim()).filter(Boolean).map(x=>/[.!?"”]$/.test(x)?x:x+".").join(" ")}
   // subtitle pasted as its own short paragraph right under the title
-  if(title&&raw.length>1&&raw[0].length<110&&raw[0].split("\n").length<=3&&raw[1].length>raw[0].length)title+=" "+raw.shift().split("\n").map(x=>x.trim()).filter(Boolean).join(" ");
+  if(title&&raw.length>1&&raw[0].length<110&&!(FEAT.dialog&&/^Conversation\s/i.test(raw[0]))&&raw[0].split("\n").length<=3&&raw[1].length>raw[0].length)title+=" "+raw.shift().split("\n").map(x=>x.trim()).filter(Boolean).join(" ");
   const paras=raw.map(p=>p.replace(/\s*\n\s*/g," ").replace(/\s+/g," ").trim()).filter(Boolean);
   const out=[];if(title)out.push({t:title,p:-1});
   paras.forEach((p,pi)=>{
@@ -180,8 +186,11 @@ async function analyzeTiming(src,sents,onStep){
   return sents.map((s,k)=>({...s,s:+Math.max(0,G[ends[k]].b-0.08).toFixed(2),e:+Math.min(dur,G[ends[k+1]].a+0.12).toFixed(2)}));
 }
 /* ========== timing v2: syllable-aware alignment that knows the magazine audio layout (free, on the phone) ========== */
+/* dialogue lines start with the speaker's name ("Emily: Hi, Zach."), which the recording does not read */
+const SPK=/^\s*[A-Z][A-Za-z.'’]{1,14}\s*[:：]\s*/;
+const said=t=>FEAT.dialog?String(t||"").replace(SPK,""):String(t||"");
 function sylCount(t){
-  t=String(t).replace(/(\d+):(\d\d)/g,"$1 $2").replace(/\b(1[89]|20)(\d\d)\b/g,"nineteen sixty").replace(/\d[\d,]*/g,m=>" one".repeat(Math.max(1,Math.round(m.replace(/,/g,"").length*1.2))))
+  t=said(t).replace(/(\d+):(\d\d)/g,"$1 $2").replace(/\b(1[89]|20)(\d\d)\b/g,"nineteen sixty").replace(/\d[\d,]*/g,m=>" one".repeat(Math.max(1,Math.round(m.replace(/,/g,"").length*1.2))))
     .replace(/\b[ap]\.m\./gi,"ay em").replace(/\bMr\./g,"mister").replace(/\bMrs\./g,"misses").replace(/\bDr\./g,"doctor");
   let n=0;for(let w of t.toLowerCase().match(/[a-z']+/g)||[]){w=w.replace(/'/g,"");let g=(w.match(/[aeiouy]+/g)||[]).length;
     if(g>1&&/e$/.test(w)&&!/(le|ee)$/.test(w))g--;if(g>1&&/ed$/.test(w)&&!/[td]ed$/.test(w))g--;n+=Math.max(1,g)}
@@ -283,7 +292,7 @@ function asrRun(pcm,onStep){return new Promise((res,rej)=>{const w=asrWorker();c
     else if(m.type==="done"){stop();res(m)}
     else if(m.type==="error"){stop();try{w.terminate()}catch(x){}asrW=null;rej(new Error(m.msg))}};
   w.onerror=e=>{stop();try{w.terminate()}catch(x){}asrW=null;rej(new Error(e.message||"worker"))};
-  w.postMessage({audio:pcm},[pcm.buffer])})}
+  w.postMessage({audio:pcm,chunk:FEAT.asr2?20:30},[pcm.buffer])})}
 const asrToks=t=>String(t||"").toLowerCase().replace(/[’‘`]/g,"'").match(/[a-z0-9]+(?:'[a-z]+)?/g)||[];
 function asrSame(a,b){if(a===b)return true;const x=a.replace(/'s$|s$/,""),y=b.replace(/'s$|s$/,"");if(x===y&&x.length>2)return true;
   if(a.length<4||b.length<4||Math.abs(a.length-b.length)>1)return false;
@@ -295,8 +304,8 @@ async function asrRetime(ab,S,wb,more,onStep){
   try{
   const r=await asrRun(await to16k(ab),onStep);onStep("把辨識結果對到課文…");await new Promise(z=>setTimeout(z,30));
   const H=[];for(const c of r.chunks){const ts=c.timestamp||[];const a=ts[0];if(a==null)continue;const b=ts[1]??a+0.3;const w=asrToks(c.text);w.forEach((x,i)=>H.push({w:x,s:a+(b-a)*i/w.length,e:a+(b-a)*(i+1)/w.length}))}
-  const U=[];S.forEach((x,k)=>U.push({t:asrToks(x.t),ref:["s",k]}));
-  if(wb.length){U.push({t:["word","bank"]});wb.forEach((w,k)=>{U.push({t:asrToks(w.w),ref:["w",k]});if(w.ex)U.push({t:asrToks(w.ex),ref:["ex",k]})})}
+  const U=[];S.forEach((x,k)=>U.push({t:asrToks(said(x.t)),ref:["s",k]}));
+  if(wb.length){wb.forEach((w,k)=>{U.push({t:asrToks(w.w),ref:["w",k]});if(w.ex)U.push({t:asrToks(w.ex),ref:["ex",k]})})}
   if(more.length){U.push({t:["more","information"]});more.forEach((w,k)=>U.push({t:asrToks(w.w),ref:["m",k]}))}
   const R=[];U.forEach((u,ui)=>u.t.forEach(w=>R.push({w,u:ui})));
   const n=R.length,m=H.length;if(!n||!m)throw new Error("empty");
@@ -318,9 +327,14 @@ async function asrRetime(ab,S,wb,more,onStep){
     const lead=h[0]-idx[0],trail=idx[idx.length-1]-h[h.length-1];
     const s=Math.max(0,H[hit[h[0]]].s-lead*0.3),e=H[hit[h[h.length-1]]].e+trail*0.3;return {s:+snapS(s).toFixed(2),e:+snapE(e).toFixed(2)}});
   /* sentences: keep the old time where recognition found nothing, and keep the order */
-  const old=S.map(x=>({s:x.s,e:x.e}));
-  U.forEach((u,ui)=>{const v=res[ui];if(!u.ref||!v)return;const [t,k]=u.ref;
-    if(t==="s"){S[k].s=v.s;S[k].e=Math.max(v.s+0.3,v.e)}else if(t==="w"){wb[k].wS=v.s;wb[k].wE=v.e}else if(t==="ex"){wb[k].exS=v.s;wb[k].exE=v.e}else if(t==="m"){more[k].wS=v.s;more[k].wE=v.e}});
+  const old=S.map(x=>({s:x.s,e:x.e}));const heard=new Array(S.length).fill(false);
+  U.forEach((u,ui)=>{const v=res[ui];if(!u.ref)return;const [t,k]=u.ref;
+    if(!v){if(FEAT.asr2&&ok>=lines*0.5){if(t==="w"||t==="m"){const w=t==="w"?wb[k]:more[k];delete w.wS;delete w.wE}else if(t==="ex"){delete wb[k].exS;delete wb[k].exE}}return}
+    if(t==="s"){S[k].s=v.s;S[k].e=Math.max(v.s+0.3,v.e);heard[k]=true}else if(t==="w"){wb[k].wS=v.s;wb[k].wE=v.e}else if(t==="ex"){wb[k].exS=v.s;wb[k].exE=v.e}else if(t==="m"){more[k].wS=v.s;more[k].wE=v.e}});
+  if(FEAT.asr2)for(let k=0;k<S.length;k++){if(heard[k])continue;let a=k;while(a<S.length&&!heard[a])a++;
+    if(k>0&&a<S.length){const t0=S[k-1].e+0.15,t1=S[a].s-0.15,run=[];for(let q=k;q<a;q++)run.push(sylCount(S[q].t)||1);const tot=run.reduce((x,y)=>x+y,0);
+      if(t1-t0>0.3*run.length){let t=t0;run.forEach((n,q)=>{const d=(t1-t0)*n/tot;S[k+q].s=+t.toFixed(2);S[k+q].e=+(t+d-0.1).toFixed(2);t+=d});for(let q=k;q<a;q++)heard[q]=true}}
+    k=a}
   for(let k=1;k<S.length;k++)if(S[k].s<=S[k-1].s+0.2){if(old[k].s>S[k-1].s+0.2){S[k].s=old[k].s;S[k].e=old[k].e}else{S[k].s=+(S[k-1].s+0.3).toFixed(2);S[k].e=Math.max(S[k].e,S[k].s+0.3)}}
   for(let k=0;k<S.length-1;k++){if(S[k].e>S[k+1].s-0.02)S[k].e=+(S[k+1].s-0.02).toFixed(2);if(S[k].e<S[k].s+0.2)S[k].e=+(S[k].s+0.2).toFixed(2)}
   return {ok,lines,coarse:r.coarse};
@@ -346,7 +360,7 @@ async function analyzeSC(src,sents,wb,more,onStep){
 /* one paste for the whole page: article first, then sections the magazine labels */
 /* one paste for the whole page: article first, then sections the magazine labels (headings are matched loosely, OCR often bends them) */
 function sectOf(line){const t=String(line||"").trim();if(!t||t.length>32||/[㐀-鿿]/.test(t))return null;const k=t.toLowerCase().replace(/[^a-z]/g,"");
-  if(/^wordbank(boost|review)/.test(k))return "review";if(k==="wordbank")return "wb";if(/^moreinf/.test(k))return "more";if(/^focusonphrase/.test(k))return "phr";
+  if(/^wordbank(boost|review)/.test(k))return "review";if(k==="wordbank"||k==="keyword"||k==="keywords")return "wb";if(/^moreinf/.test(k))return "more";if(/^focusonphrase/.test(k))return "phr";
   if(/^usagetips?$/.test(k))return "tip";if(/^keypoints?$/.test(k))return "key";if(k==="talkaboutit")return "talk";if(k==="testyourself"||k==="thinklikeadetective")return "skip";return null}
 function splitPage(text,first="article"){
   const o={article:[],wb:[],review:[],more:[],phr:[],tip:[],key:[],talk:[],skip:[]};let cur=first;
@@ -433,6 +447,34 @@ function ivyParse(html){
   const paras=rc?[...rc.querySelectorAll("p")].map(T).filter(t=>!/[\u3400-\u9fff]/.test(t)&&(t.match(/[A-Za-z]{2,}/g)||[]).length>=3&&!/__\d+__/.test(t)):[];
   return {words,paras};
 }
+/* re-read a lesson's magazine page (its QR address) and refresh what comes from the site:
+   audio links, and for Ivy the words' examples, audio and level tags. Text, timing and the user's own edits stay. */
+async function syncLesson(l){
+  if(!l||!/^https:\/\//.test(l.source||"")){toast("這課沒有原始網址，可以到「編輯 → 基本資料」貼上 QR 網址");return false}
+  if(!relayBase()&&!await askRelay())return false;
+  const ov=document.createElement("div");ov.className="modal busy";ov.setAttribute("role","alertdialog");ov.setAttribute("aria-modal","true");
+  ov.innerHTML=`<div class="sheet" style="align-items:center;text-align:center;gap:12px">${mascot(60,"listen")}<b>重新抓取中…</b><span class="small muted">從原始網頁讀音檔和單字</span></div>`;document.body.appendChild(ov);
+  try{
+    const j=await relayPage(l.source);const did=[];
+    const a=(j.audio||[])[0],x=(j.explain||[])[0];
+    if(a&&!/^(idb|gdrive):/.test(l.audio||"")&&a!==l.audio){l.audio=a;did.push("朗讀音檔")}
+    if(x&&x!==l.explainAudio&&(isIvy(new URL(l.source).hostname)||await probe(relayAudio(x),15000))){l.explainAudio=x;did.push("講解音檔")}
+    if(isIvy(new URL(l.source).hostname)&&j.html){
+      const fresh=ivyParse(j.html).words;l.words=l.words||[];let up=0,add=0;
+      for(const f of fresh){const w=l.words.find(y=>(y.w||"").toLowerCase()===f.w.toLowerCase());
+        if(!w){l.words.push(f);add++;continue}
+        const before=JSON.stringify(w);
+        for(const k of ["pos","ipa","wAudio","more","levels","match"])if(f[k]!=null&&(Array.isArray(f[k])?f[k].length:f[k]!==""))w[k]=f[k];
+        if(!w.zh)w.zh=f.zh;
+        if(!w.ex||w.ex===f.ex){w.ex=f.ex;w.exZh=w.exZh||f.exZh;if(f.exAudio)w.exAudio=f.exAudio}
+        if(JSON.stringify(w)!==before)up++}
+      if(up)did.push(`${up} 個單字`);if(add)did.push(`新增 ${add} 個單字`)}
+    if(!j.html&&isIvy(new URL(l.source).hostname))did.push("（中繼站是舊版，單字沒有更新）");
+    l.synced=new Date().toISOString();saveLessons();
+    toast(did.length?`已更新：${did.join("、")}`:"已經是最新的，沒有要更新的地方");return true}
+  catch(e){toast("重新抓取失敗："+String(e.message||e));return false}
+  finally{ov.remove()}
+}
 /* "peel away... / peel... away" -> one pattern that finds either form in the article */
 function ivyMatch(head){
   const e=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
@@ -442,6 +484,12 @@ function ivyMatch(head){
 }
 function probe(src,ms=12000){return new Promise(res=>{const a=new Audio();let done=false;const fin=v=>{if(done)return;done=true;a.removeAttribute("src");try{a.load()}catch(e){}res(v)};a.preload="metadata";a.onloadedmetadata=()=>fin(a.duration||0);a.onerror=()=>fin(0);setTimeout(()=>fin(0),ms);a.src=src})}
 function issueCode(seg,ym){const[y,m]=ym.split("-");return seg.toUpperCase()+y.slice(2)+m}
+/* Studio Classroom's site serves several magazines; the audio folder names which one (SC2601, LT2612 …) */
+const SOYONG={SC:"空中英語教室",LT:"大家說英語"};
+function magOf(url){const m=String(url||"").match(/\/MP3(?:_More)?\/([A-Z]{2})(\d\d)(\d\d)\//i);return m?{code:m[1].toUpperCase(),cat:SOYONG[m[1].toUpperCase()]||"",issue:`20${m[2]}-${m[3]}`}:null}
+function pickCat(cat){const sel=$("#fCat");if(!sel||!cat)return;
+  if(![...sel.options].some(o=>o.value===cat||o.textContent===cat)){if(!settings.categories.includes(cat)){settings.categories.push(cat);saveSettings()}const o=document.createElement("option");o.textContent=cat;sel.insertBefore(o,sel.lastElementChild)}
+  sel.value=cat}
 function shiftMonth(ym,n){const[y,m]=ym.split("-").map(Number);const d=new Date(y,m-1+n,1);return d.getFullYear()+"-"+pad(d.getMonth()+1)}
 async function scanQR(){
   let detect;
@@ -475,7 +523,7 @@ function viewAddMag(){
   V().innerHTML=`<div class="wrap" style="max-width:640px">${addHeader("mag")}
    <section class="step"><h2><b>1</b>掃 QR code</h2>
     <div class="box qrbox"><div class="ic">${ICON.qr}</div><div style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0"><b id="qSt" style="font-size:14px">還沒有音檔</b><span class="small muted" id="qSub">掃雜誌上的 QR code，或貼上網址</span></div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="qCam">掃描 QR</button><button class="ghost" id="qPic" hidden>從相片讀</button><button class="ghost" id="qFile" hidden>選手機裡的音檔</button><button class="ghost fd" id="qDrv">從 Google Drive 選</button></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="qCam">掃描 QR</button><button class="ghost" id="qPic" hidden>從相片讀</button><button class="ghost" id="qFile" hidden>選手機裡的音檔</button><button class="ghost fd" id="qDrv">從 Google Drive 選 ${BTAG}</button></div>
     <div class="box" id="drvBox" hidden style="padding:12px;display:flex;flex-direction:column;gap:8px"><div class="small muted" id="drvPath"></div><div class="list" id="drvList" style="max-height:300px;overflow:auto"></div></div>
     <label class="field">或貼上 QR 網址<input type="url" id="qUrl" placeholder="https://…" autocapitalize="off" autocomplete="off"></label>
    </section>
@@ -537,14 +585,16 @@ function viewAddMag(){
           if(d){st.audio=j.audio[0];st.dur=d;st.explain=(j.explain||[])[0]||"";st.exDur=st.explain?await probe(st.explain):0;if(!st.exDur)st.explain="";
             const got=[];if(j.date){$("#fDate").value=j.date;$("#fIssue").value=j.date.slice(0,7);got.push("日期")}if(j.issue&&!j.date){$("#fIssue").value=j.issue}
             if(j.title){$("#fTitle").value=j.title;got.push("標題")}
-            const sel=$("#fCat"),cat="空中英語教室";if(sel&&[...sel.options].some(o=>o.textContent===cat))sel.value=cat;
+            const mg=magOf(j.audio[0]);if(mg){pickCat(mg.cat);if(!j.date&&mg.issue)$("#fIssue").value=mg.issue}
             const a=$("#fAuto");if(a&&got.length){a.hidden=false;a.textContent=`已從 QR 網頁自動填好${got.join("和")}，需要的話可以改`}
             setSt("已讀到原音",`朗讀 ${fmt(d)}${st.exDur?"・講解 "+fmt(st.exDur):"・沒有講解"}`,true);return}}}
       catch(e){}}const base=$("#fIssue").value||ym;
-    for(const off of [0,-1,1,-2]){const code=issueCode(k.seg,shiftMonth(base,off));
+    const pref=Object.keys(SOYONG).find(c=>SOYONG[c]===$("#fCat").value);
+    const mags=/soyong/i.test(k.host)?[...new Set([pref,"SC","LT"].filter(Boolean))]:[k.seg.toUpperCase()];
+    for(const off of [0,-1,1,-2])for(const mc of mags){const code=issueCode(mc,shiftMonth(base,off));
       const a=`${k.origin}/${k.seg}/MP3/${code}/${k.id}.mp3`;const d=await probe(a);
       if(d){st.audio=a;st.dur=d;st.explain=`${k.origin}/${k.seg}/MP3_More/${code}/${k.id}.mp3`;st.exDur=await probe(st.explain);if(!st.exDur)st.explain="";
-        if(off){$("#fIssue").value=shiftMonth(base,off)}
+        if(off){$("#fIssue").value=shiftMonth(base,off)}if(SOYONG[mc])pickCat(SOYONG[mc]);
         setSt("已讀到原音",`朗讀 ${fmt(d)}${st.exDur?"・講解 "+fmt(st.exDur):"・沒有講解"}`,true);return}}
     st.audio="";setSt("讀不到原音","請確認「期別」選對月份");
   };
@@ -658,7 +708,11 @@ function viewSettings(){
    <div class="warn">${ICON.shield}<span>課程、單字卡和學習進度只存在這台裝置。刪掉 App 或清除瀏覽器資料會一起消失，請定期備份。${/iPhone|iPad/.test(navigator.userAgent)&&!navigator.standalone?"<br>iPhone 建議用 Safari 的「分享 → 加入主畫面」，資料比較不會被系統清掉。":""}</span></div>
    <h2 class="sec">介面風格</h2>
    <div class="sw" role="group" aria-label="介面風格">${Object.entries(THEMES).map(([k,t])=>`<button data-theme="${k}" aria-pressed="${settings.theme===k}" style="background:${t.v[1]};color:${t.v[10]}"><span class="pv" style="background:${t.v[0]}"><i style="background:${t.v[14]}"></i><u style="background:${t.v[4]}"></u></span>${t.name}</button>`).join("")}</div>
-   <h2 class="sec">課程</h2>
+   ${FEAT.files?`<h2 class="sec">課程檔案 ${BTAG}</h2>
+   <div class="box list">
+    <a class="srow" href="#/files" style="text-decoration:none;color:inherit"><span class="t"><b>匯入、匯出、備份</b><span style="${old?"color:var(--err)":""}">${lessons.length} 課・${lb?`上次備份 ${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><span aria-hidden="true" style="font-size:20px;color:var(--muted)">›</span></a>
+   </div>
+`:`   <h2 class="sec">課程</h2>
    <div class="box list">
     <button class="srow" id="sImp"><span class="t"><b>匯入課程檔</b><span>選 Claude 整理好的課程檔（.json），可以一次選很多個</span></span></button>
     <div class="srow"><span class="t"><b>匯出一課給 Claude 補內容</b><span>補單字解說、練習題、精修每句時間</span></span></div>
@@ -668,7 +722,7 @@ function viewSettings(){
    <div class="box list">
     <div class="srow"><span class="t"><b>匯出全部資料</b><span style="${old?"color:var(--err)":""}">${lb?`上次備份：${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><button class="btn" id="sBak">備份</button></div>
     <button class="srow" id="sRes"><span class="t"><b>從備份還原</b><span>換手機、或手機和電腦之間搬資料時用</span></span></button>
-   </div>
+   </div>`}
    <details class="box fold"><summary><b>中繼站</b><span class="small ${settings.relay?"okc":"muted"}">${settings.relay?"已設定":"未設定"}</span></summary>
    <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:10px">
     <span class="small muted">雜誌網站不讓其他網站讀取它的網頁和音檔。填入你在 Cloudflare 架好的中繼站網址後，掃 QR code 就能自動填標題和日期、找到音檔、對好每句時間，單字的例句也會有聲音。</span>
@@ -679,7 +733,7 @@ function viewSettings(){
    <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:10px">
     <span class="small muted">「用語音辨識對時間」用的模型，存在這支手機的 Lemon Ear 資料裡，測試站和正式站共用。刪掉後課程不受影響，下次要用時會再問一次要不要下載。</span>
     <div><button class="ghost" id="asrDel" disabled>刪除語音辨識模型</button></div></div></details>
-   <details class="box fold fd"><summary><b>Google Drive 音檔</b><span class="small ${settings.driveKey&&settings.driveFolder?"okc":"muted"}">${settings.driveKey&&settings.driveFolder?"已設定":"未設定"}</span></summary>
+   <details class="box fold fd"><summary><b>Google Drive 音檔 ${BTAG}</b><span class="small ${settings.driveKey&&settings.driveFolder?"okc":"muted"}">${settings.driveKey&&settings.driveFolder?"已設定":"未設定"}</span></summary>
    <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:10px">
     <span class="small muted">書本音檔放在自己的 Google Drive，資料夾設成「知道連結的任何人可檢視」，再填入你申請的 API 金鑰。金鑰只存在這台裝置。</span>
     <label class="field">API 金鑰<input type="text" id="sKey" value="${esc(settings.driveKey||"")}" placeholder="AIza…" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
@@ -689,7 +743,8 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.29.2${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   ${BETA?`<details class="box fold"><summary><b>只在測試站的功能 ${BTAG}</b><span class="small muted">${BETA_ONLY.length} 項</span></summary><ul class="small" style="margin:6px 0 2px;padding-left:20px;line-height:1.7">${BETA_ONLY.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><span class="small muted">說「上正式站」後才會出現在正式站。</span></details>`:""}
+   <p class="note" style="margin-top:20px">Lemon Ear v1.38${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});
@@ -710,16 +765,60 @@ function viewSettings(){
     try{const fs=await driveList(id);const n=fs.filter(f=>!f.mimeType.endsWith("folder")).length,d=fs.length-n;m.style.color="var(--green)";m.textContent=`可以用！看到 ${n} 個音檔${d?`、${d} 個子資料夾`:""}`}
     catch(e){m.style.color="var(--err)";m.textContent=driveErr(e)}};
   $$("[data-theme]").forEach(b=>b.onclick=()=>{settings.theme=b.dataset.theme;saveSettings();applyTheme();$$("[data-theme]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+  if($("#sImp")){
   $("#sImp").onclick=importLessons;
   $("#sExp").onclick=()=>{const l=lessons.find(x=>x.id===$("#sExpL").value);if(l)exportLesson(l)};
   $("#sDel").onclick=async()=>{const l=lessons.find(x=>x.id===$("#sExpL").value);if(!l)return;const n=cards.filter(c=>c.lessonId===l.id).length;
     if(!confirm(`刪除「${l.title}」？\n這課的進度和書籤會一起刪掉${n?`（從這課加入的 ${n} 張單字卡會保留）`:""}。刪了不能復原。`))return;
     lessons=lessons.filter(x=>x!==l);delete prog[l.id];saveLessons();saveProg();if(l.audio.startsWith("idb:"))IDB.del(l.audio.slice(4));toast("刪掉了");viewSettings()};
   $("#sBak").onclick=async()=>{if(await doBackup())setTimeout(viewSettings,300)};
-  $("#sRes").onclick=async()=>{const [f]=await pickFiles(".json,application/json");if(!f)return;try{await restoreBackup(JSON.parse(await f.text()))}catch(e){toast("讀不懂這個檔案")}};
+  $("#sRes").onclick=async()=>{const [f]=await pickFiles(".json,application/json");if(!f)return;try{await restoreBackup(JSON.parse(await f.text()))}catch(e){toast("讀不懂這個檔案")}};}
   const setN=v=>{settings.newPerDay=Math.max(0,Math.min(50,v));saveSettings();$("#nVal").textContent=settings.newPerDay};
   $("#nMinus").onclick=()=>setN(settings.newPerDay-1);$("#nPlus").onclick=()=>setN(settings.newPerDay+1);
 }
+/* ========== lesson files: import, pick lessons to export or delete, backup ========== */
+function viewFiles(){
+  const sel=new Set();const lb=settings.lastBackup;const old=!lb||daysBetween(lb.slice(0,10),today())>7;
+  const G=groupLessons([...lessons].sort((a,b)=>(b.date||"").localeCompare(a.date||"")));
+  const ck=(attr,label)=>`<input type="checkbox" ${attr} aria-label="${esc(label)}">`;
+  V().innerHTML=`<div class="wrap" style="max-width:640px"><header class="page-h" style="flex-direction:row;align-items:center;gap:8px"><a class="back" href="#/settings" aria-label="返回設定">${ICON.back}</a><h1 style="flex:1">課程檔案 ${BTAG}</h1></header>
+   <p class="small muted" style="margin:0 2px 4px">匯出時會跳出手機的分享選單，可以存到「檔案」、LINE 或 AirDrop，存哪裡由你選。</p>
+   <h2 class="sec">匯入</h2>
+   <div class="box list"><button class="srow" id="fImp"><span class="t"><b>匯入課程檔</b><span>可以一次選很多個，或選整個月的檔。</span></span><span aria-hidden="true" style="font-size:20px;color:var(--muted)">›</span></button></div>
+   <h2 class="sec" style="display:flex;align-items:center"><span style="flex:1">匯出或刪除</span>${lessons.length?`<button class="mini" id="fAll">全選</button>`:""}</h2>
+   ${lessons.length?`<div class="box" id="fTree" style="padding:6px 0">${G.map((g,gi)=>`<div class="ft-cat"><label class="ft-row ft-c">${ck(`data-c="${gi}"`,g.cat)}<b>${esc(g.cat)}</b><span class="small muted">${g.months.reduce((n,m)=>n+m.lessons.length,0)} 課</span></label>
+      ${g.months.map((m,mi)=>`<div class="ft-m"><div class="ft-row ft-mh">${ck(`data-m="${gi}.${mi}"`,monthName(m.key))}<button class="ft-open" data-open="${gi}.${mi}" aria-expanded="false"><span>📁 ${esc(monthName(m.key))}</span><span class="small muted">${m.lessons.length} 課</span><i aria-hidden="true"></i></button></div>
+        <div class="ft-ls" id="ftl-${gi}-${mi}" hidden>${m.lessons.map(l=>`<label class="ft-row ft-l">${ck(`data-l="${esc(l.id)}" data-gm="${gi}.${mi}"`,l.title)}<span class="en" style="flex:1;min-width:0">${esc(l.title)}</span><span class="small muted">${esc((l.date||"").slice(5).replace("-","/"))}</span></label>`).join("")}</div></div>`).join("")}</div>`).join("")}</div>`
+     :`<div class="empty box">還沒有課程</div>`}
+   <h2 class="sec">備份全部資料</h2>
+   <div class="box list">
+    <div class="srow"><span class="t"><b>備份</b><span style="${old?"color:var(--err)":""}">課程、單字卡、進度和設定一起存成一個檔。${lb?`上次備份：${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><button class="btn" id="fBak">備份</button></div>
+    <button class="srow" id="fRes"><span class="t"><b>從備份還原</b><span>換手機、或手機和電腦之間搬資料時用</span></span></button>
+   </div><div style="height:90px"></div></div>
+   <div class="fbar" id="fBar" hidden><span id="fN" style="flex:1"></span><button class="ghost danger" id="fDel">刪除</button><button class="btn" id="fExp">匯出</button></div>`;
+  const all=()=>$$("#fTree [data-l]");
+  const sync=()=>{
+    $$("#fTree [data-m]").forEach(b=>{const xs=$$(`#fTree [data-gm="${b.dataset.m}"]`);const n=xs.filter(x=>x.checked).length;b.checked=n===xs.length&&n>0;b.indeterminate=n>0&&n<xs.length});
+    $$("#fTree [data-c]").forEach(b=>{const xs=$$(`#fTree [data-gm^="${b.dataset.c}."]`);const n=xs.filter(x=>x.checked).length;b.checked=n===xs.length&&n>0;b.indeterminate=n>0&&n<xs.length});
+    sel.clear();all().forEach(x=>{if(x.checked)sel.add(x.dataset.l)});
+    $("#fBar").hidden=!sel.size;$("#fN").textContent=`已選 ${sel.size} 課`;const fa=$("#fAll");if(fa)fa.textContent=sel.size===all().length?"全不選":"全選"};
+  const tree=$("#fTree");
+  if(tree)tree.addEventListener("change",e=>{const t=e.target;
+    if(t.dataset.m)$$(`#fTree [data-gm="${t.dataset.m}"]`).forEach(x=>x.checked=t.checked);
+    if(t.dataset.c)$$(`#fTree [data-gm^="${t.dataset.c}."]`).forEach(x=>x.checked=t.checked);sync()});
+  if(tree)tree.addEventListener("click",e=>{const b=e.target.closest("[data-open]");if(!b)return;const box=$("#ftl-"+b.dataset.open.replace(".","-"));box.hidden=!box.hidden;b.setAttribute("aria-expanded",!box.hidden)});
+  const fa=$("#fAll");if(fa)fa.onclick=()=>{const on=sel.size!==all().length;all().forEach(x=>x.checked=on);sync()};
+  const picked=()=>lessons.filter(l=>sel.has(l.id));
+  const label=()=>{const ls=picked();const ks=new Set(ls.map(l=>(l.category||"其他")+"-"+(monthKey(l)||"其他")));
+    if(ks.size===1){const[k]=ks;const[c,m]=[ls[0].category||"其他",monthKey(ls[0])||"其他"];const whole=lessons.filter(l=>(l.category||"其他")===c&&monthKey(l)===monthKey(ls[0])).length===ls.length;return whole?`${c}-${m}`:`${c}-${m}-${ls.length}課`}
+    return ls.length===lessons.length?`全部課程-${today()}`:`${ls.length}課-${today()}`};
+  $("#fExp").onclick=()=>exportLessons(picked(),label());
+  $("#fDel").onclick=()=>{if(delLessons(picked()))go("#/files")};
+  $("#fImp").onclick=importLessons;
+  $("#fBak").onclick=async()=>{if(await doBackup())setTimeout(viewFiles,300)};
+  $("#fRes").onclick=async()=>{const [f]=await pickFiles(".json,application/json");if(!f)return;try{await restoreBackup(JSON.parse(await f.text()))}catch(e){toast("讀不懂這個檔案")}};
+}
+if(FEAT.files)route(/^\/files$/,viewFiles,{nav:"settings"});
 route(/^\/settings$/,viewSettings,{nav:"settings"});
 
 /* ========== start ========== */

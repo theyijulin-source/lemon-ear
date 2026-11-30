@@ -81,7 +81,7 @@ function splitSentences(text){
   const junk=l=>{const t=l.trim();return /^(by\s+[A-Z]|page design|illustrated by|photo)/i.test(t)||/^\d{1,2}$/.test(t)||(t.length<40&&/[A-Z]/.test(t)&&!/[a-z]/.test(t))};
   // dialogue: a stage direction like "(in the coffee shop)" is not read; a name on its own line belongs to the next line;
   // each speaker turn and each "Conversation A" heading becomes its own paragraph
-  text=String(text||"").replace(/\r/g,"").split("\n").filter(l=>!/^\s*[(（][^)）]*[)）]\s*$/.test(l)).join("\n")
+  text=String(text||"").replace(/\r/g,"");if(FEAT.dialog)text=text.split("\n").filter(l=>!/^\s*[(（][^)）]*[)）]\s*$/.test(l)).join("\n")
     .replace(/^(\s*[A-Z][A-Za-z.'’]{1,14}\s*[:：])\s*\n\s*/gm,"$1 ")
     .replace(/\n(?=\s*[A-Z][A-Za-z.'’]{1,14}\s*[:：]\s*\S)/g,"\n\n")
     .replace(/^\s*(Conversation\s+[A-Z0-9])\s*[.:]?\s*$/gim,"\n$1.\n");
@@ -90,7 +90,7 @@ function splitSentences(text){
   const titleCase=l=>{const w=(l.match(/[A-Za-z][A-Za-z'’-]*/g)||[]).filter(x=>x.length>3);return w.length>=1&&w.filter(x=>/^[A-Z]/.test(x)).length>=Math.ceil(w.length*0.7)&&!/[.!?]["”]?$/.test(l.trim())&&l.trim().length<80};
   let title=null;if(raw.length>1&&raw[0].length<200&&titleCase(raw[0].split("\n")[0])){title=raw.shift().split("\n").map(x=>x.trim()).filter(Boolean).map(x=>/[.!?"”]$/.test(x)?x:x+".").join(" ")}
   // subtitle pasted as its own short paragraph right under the title
-  if(title&&raw.length>1&&raw[0].length<110&&!/^Conversation\s/i.test(raw[0])&&raw[0].split("\n").length<=3&&raw[1].length>raw[0].length)title+=" "+raw.shift().split("\n").map(x=>x.trim()).filter(Boolean).join(" ");
+  if(title&&raw.length>1&&raw[0].length<110&&!(FEAT.dialog&&/^Conversation\s/i.test(raw[0]))&&raw[0].split("\n").length<=3&&raw[1].length>raw[0].length)title+=" "+raw.shift().split("\n").map(x=>x.trim()).filter(Boolean).join(" ");
   const paras=raw.map(p=>p.replace(/\s*\n\s*/g," ").replace(/\s+/g," ").trim()).filter(Boolean);
   const out=[];if(title)out.push({t:title,p:-1});
   paras.forEach((p,pi)=>{
@@ -188,7 +188,7 @@ async function analyzeTiming(src,sents,onStep){
 /* ========== timing v2: syllable-aware alignment that knows the magazine audio layout (free, on the phone) ========== */
 /* dialogue lines start with the speaker's name ("Emily: Hi, Zach."), which the recording does not read */
 const SPK=/^\s*[A-Z][A-Za-z.'’]{1,14}\s*[:：]\s*/;
-const said=t=>String(t||"").replace(SPK,"");
+const said=t=>FEAT.dialog?String(t||"").replace(SPK,""):String(t||"");
 function sylCount(t){
   t=said(t).replace(/(\d+):(\d\d)/g,"$1 $2").replace(/\b(1[89]|20)(\d\d)\b/g,"nineteen sixty").replace(/\d[\d,]*/g,m=>" one".repeat(Math.max(1,Math.round(m.replace(/,/g,"").length*1.2))))
     .replace(/\b[ap]\.m\./gi,"ay em").replace(/\bMr\./g,"mister").replace(/\bMrs\./g,"misses").replace(/\bDr\./g,"doctor");
@@ -292,7 +292,7 @@ function asrRun(pcm,onStep){return new Promise((res,rej)=>{const w=asrWorker();c
     else if(m.type==="done"){stop();res(m)}
     else if(m.type==="error"){stop();try{w.terminate()}catch(x){}asrW=null;rej(new Error(m.msg))}};
   w.onerror=e=>{stop();try{w.terminate()}catch(x){}asrW=null;rej(new Error(e.message||"worker"))};
-  w.postMessage({audio:pcm},[pcm.buffer])})}
+  w.postMessage({audio:pcm,chunk:FEAT.asr2?20:30},[pcm.buffer])})}
 const asrToks=t=>String(t||"").toLowerCase().replace(/[’‘`]/g,"'").match(/[a-z0-9]+(?:'[a-z]+)?/g)||[];
 function asrSame(a,b){if(a===b)return true;const x=a.replace(/'s$|s$/,""),y=b.replace(/'s$|s$/,"");if(x===y&&x.length>2)return true;
   if(a.length<4||b.length<4||Math.abs(a.length-b.length)>1)return false;
@@ -329,9 +329,9 @@ async function asrRetime(ab,S,wb,more,onStep){
   /* sentences: keep the old time where recognition found nothing, and keep the order */
   const old=S.map(x=>({s:x.s,e:x.e}));const heard=new Array(S.length).fill(false);
   U.forEach((u,ui)=>{const v=res[ui];if(!u.ref)return;const [t,k]=u.ref;
-    if(!v){if(ok>=lines*0.5){if(t==="w"||t==="m"){const w=t==="w"?wb[k]:more[k];delete w.wS;delete w.wE}else if(t==="ex"){delete wb[k].exS;delete wb[k].exE}}return}
+    if(!v){if(FEAT.asr2&&ok>=lines*0.5){if(t==="w"||t==="m"){const w=t==="w"?wb[k]:more[k];delete w.wS;delete w.wE}else if(t==="ex"){delete wb[k].exS;delete wb[k].exE}}return}
     if(t==="s"){S[k].s=v.s;S[k].e=Math.max(v.s+0.3,v.e);heard[k]=true}else if(t==="w"){wb[k].wS=v.s;wb[k].wE=v.e}else if(t==="ex"){wb[k].exS=v.s;wb[k].exE=v.e}else if(t==="m"){more[k].wS=v.s;more[k].wE=v.e}});
-  for(let k=0;k<S.length;k++){if(heard[k])continue;let a=k;while(a<S.length&&!heard[a])a++;
+  if(FEAT.asr2)for(let k=0;k<S.length;k++){if(heard[k])continue;let a=k;while(a<S.length&&!heard[a])a++;
     if(k>0&&a<S.length){const t0=S[k-1].e+0.15,t1=S[a].s-0.15,run=[];for(let q=k;q<a;q++)run.push(sylCount(S[q].t)||1);const tot=run.reduce((x,y)=>x+y,0);
       if(t1-t0>0.3*run.length){let t=t0;run.forEach((n,q)=>{const d=(t1-t0)*n/tot;S[k+q].s=+t.toFixed(2);S[k+q].e=+(t+d-0.1).toFixed(2);t+=d});for(let q=k;q<a;q++)heard[q]=true}}
     k=a}
@@ -708,10 +708,21 @@ function viewSettings(){
    <div class="warn">${ICON.shield}<span>課程、單字卡和學習進度只存在這台裝置。刪掉 App 或清除瀏覽器資料會一起消失，請定期備份。${/iPhone|iPad/.test(navigator.userAgent)&&!navigator.standalone?"<br>iPhone 建議用 Safari 的「分享 → 加入主畫面」，資料比較不會被系統清掉。":""}</span></div>
    <h2 class="sec">介面風格</h2>
    <div class="sw" role="group" aria-label="介面風格">${Object.entries(THEMES).map(([k,t])=>`<button data-theme="${k}" aria-pressed="${settings.theme===k}" style="background:${t.v[1]};color:${t.v[10]}"><span class="pv" style="background:${t.v[0]}"><i style="background:${t.v[14]}"></i><u style="background:${t.v[4]}"></u></span>${t.name}</button>`).join("")}</div>
-   <h2 class="sec">課程檔案 ${BTAG}</h2>
+   ${FEAT.files?`<h2 class="sec">課程檔案 ${BTAG}</h2>
    <div class="box list">
     <a class="srow" href="#/files" style="text-decoration:none;color:inherit"><span class="t"><b>匯入、匯出、備份</b><span style="${old?"color:var(--err)":""}">${lessons.length} 課・${lb?`上次備份 ${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><span aria-hidden="true" style="font-size:20px;color:var(--muted)">›</span></a>
    </div>
+`:`   <h2 class="sec">課程</h2>
+   <div class="box list">
+    <button class="srow" id="sImp"><span class="t"><b>匯入課程檔</b><span>選 Claude 整理好的課程檔（.json），可以一次選很多個</span></span></button>
+    <div class="srow"><span class="t"><b>匯出一課給 Claude 補內容</b><span>補單字解說、練習題、精修每句時間</span></span></div>
+    <div style="padding:0 14px 14px;display:flex;gap:8px"><select id="sExpL" aria-label="選一課" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:8px">${lessons.map(l=>`<option value="${esc(l.id)}">${esc(l.title)}</option>`).join("")||"<option value=''>還沒有課程</option>"}</select><button class="mini" id="sExp">匯出</button><button class="mini" id="sDel" style="color:var(--err)">刪除</button></div>
+   </div>
+   <h2 class="sec">備份</h2>
+   <div class="box list">
+    <div class="srow"><span class="t"><b>匯出全部資料</b><span style="${old?"color:var(--err)":""}">${lb?`上次備份：${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><button class="btn" id="sBak">備份</button></div>
+    <button class="srow" id="sRes"><span class="t"><b>從備份還原</b><span>換手機、或手機和電腦之間搬資料時用</span></span></button>
+   </div>`}
    <details class="box fold"><summary><b>中繼站</b><span class="small ${settings.relay?"okc":"muted"}">${settings.relay?"已設定":"未設定"}</span></summary>
    <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:10px">
     <span class="small muted">雜誌網站不讓其他網站讀取它的網頁和音檔。填入你在 Cloudflare 架好的中繼站網址後，掃 QR code 就能自動填標題和日期、找到音檔、對好每句時間，單字的例句也會有聲音。</span>
@@ -733,7 +744,7 @@ function viewSettings(){
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
    ${BETA?`<details class="box fold"><summary><b>只在測試站的功能 ${BTAG}</b><span class="small muted">${BETA_ONLY.length} 項</span></summary><ul class="small" style="margin:6px 0 2px;padding-left:20px;line-height:1.7">${BETA_ONLY.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><span class="small muted">說「上正式站」後才會出現在正式站。</span></details>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.37${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.38${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});
@@ -754,6 +765,14 @@ function viewSettings(){
     try{const fs=await driveList(id);const n=fs.filter(f=>!f.mimeType.endsWith("folder")).length,d=fs.length-n;m.style.color="var(--green)";m.textContent=`可以用！看到 ${n} 個音檔${d?`、${d} 個子資料夾`:""}`}
     catch(e){m.style.color="var(--err)";m.textContent=driveErr(e)}};
   $$("[data-theme]").forEach(b=>b.onclick=()=>{settings.theme=b.dataset.theme;saveSettings();applyTheme();$$("[data-theme]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
+  if($("#sImp")){
+  $("#sImp").onclick=importLessons;
+  $("#sExp").onclick=()=>{const l=lessons.find(x=>x.id===$("#sExpL").value);if(l)exportLesson(l)};
+  $("#sDel").onclick=async()=>{const l=lessons.find(x=>x.id===$("#sExpL").value);if(!l)return;const n=cards.filter(c=>c.lessonId===l.id).length;
+    if(!confirm(`刪除「${l.title}」？\n這課的進度和書籤會一起刪掉${n?`（從這課加入的 ${n} 張單字卡會保留）`:""}。刪了不能復原。`))return;
+    lessons=lessons.filter(x=>x!==l);delete prog[l.id];saveLessons();saveProg();if(l.audio.startsWith("idb:"))IDB.del(l.audio.slice(4));toast("刪掉了");viewSettings()};
+  $("#sBak").onclick=async()=>{if(await doBackup())setTimeout(viewSettings,300)};
+  $("#sRes").onclick=async()=>{const [f]=await pickFiles(".json,application/json");if(!f)return;try{await restoreBackup(JSON.parse(await f.text()))}catch(e){toast("讀不懂這個檔案")}};}
   const setN=v=>{settings.newPerDay=Math.max(0,Math.min(50,v));saveSettings();$("#nVal").textContent=settings.newPerDay};
   $("#nMinus").onclick=()=>setN(settings.newPerDay-1);$("#nPlus").onclick=()=>setN(settings.newPerDay+1);
 }
@@ -799,7 +818,7 @@ function viewFiles(){
   $("#fBak").onclick=async()=>{if(await doBackup())setTimeout(viewFiles,300)};
   $("#fRes").onclick=async()=>{const [f]=await pickFiles(".json,application/json");if(!f)return;try{await restoreBackup(JSON.parse(await f.text()))}catch(e){toast("讀不懂這個檔案")}};
 }
-route(/^\/files$/,viewFiles,{nav:"settings"});
+if(FEAT.files)route(/^\/files$/,viewFiles,{nav:"settings"});
 route(/^\/settings$/,viewSettings,{nav:"settings"});
 
 /* ========== start ========== */

@@ -346,7 +346,7 @@ async function analyzeSC(src,sents,wb,more,onStep){
 /* one paste for the whole page: article first, then sections the magazine labels */
 /* one paste for the whole page: article first, then sections the magazine labels (headings are matched loosely, OCR often bends them) */
 function sectOf(line){const t=String(line||"").trim();if(!t||t.length>32||/[㐀-鿿]/.test(t))return null;const k=t.toLowerCase().replace(/[^a-z]/g,"");
-  if(/^wordbank(boost|review)/.test(k))return "review";if(k==="wordbank")return "wb";if(/^moreinf/.test(k))return "more";if(/^focusonphrase/.test(k))return "phr";
+  if(/^wordbank(boost|review)/.test(k))return "review";if(k==="wordbank"||k==="keyword"||k==="keywords")return "wb";if(/^moreinf/.test(k))return "more";if(/^focusonphrase/.test(k))return "phr";
   if(/^usagetips?$/.test(k))return "tip";if(/^keypoints?$/.test(k))return "key";if(k==="talkaboutit")return "talk";if(k==="testyourself"||k==="thinklikeadetective")return "skip";return null}
 function splitPage(text,first="article"){
   const o={article:[],wb:[],review:[],more:[],phr:[],tip:[],key:[],talk:[],skip:[]};let cur=first;
@@ -441,6 +441,12 @@ function ivyMatch(head){
 }
 function probe(src,ms=12000){return new Promise(res=>{const a=new Audio();let done=false;const fin=v=>{if(done)return;done=true;a.removeAttribute("src");try{a.load()}catch(e){}res(v)};a.preload="metadata";a.onloadedmetadata=()=>fin(a.duration||0);a.onerror=()=>fin(0);setTimeout(()=>fin(0),ms);a.src=src})}
 function issueCode(seg,ym){const[y,m]=ym.split("-");return seg.toUpperCase()+y.slice(2)+m}
+/* Studio Classroom's site serves several magazines; the audio folder names which one (SC2601, LT2612 …) */
+const SOYONG={SC:"空中英語教室",LT:"大家說英語"};
+function magOf(url){const m=String(url||"").match(/\/MP3(?:_More)?\/([A-Z]{2})(\d\d)(\d\d)\//i);return m?{code:m[1].toUpperCase(),cat:SOYONG[m[1].toUpperCase()]||"",issue:`20${m[2]}-${m[3]}`}:null}
+function pickCat(cat){const sel=$("#fCat");if(!sel||!cat)return;
+  if(![...sel.options].some(o=>o.value===cat||o.textContent===cat)){if(!settings.categories.includes(cat)){settings.categories.push(cat);saveSettings()}const o=document.createElement("option");o.textContent=cat;sel.insertBefore(o,sel.lastElementChild)}
+  sel.value=cat}
 function shiftMonth(ym,n){const[y,m]=ym.split("-").map(Number);const d=new Date(y,m-1+n,1);return d.getFullYear()+"-"+pad(d.getMonth()+1)}
 async function scanQR(){
   let detect;
@@ -536,14 +542,16 @@ function viewAddMag(){
           if(d){st.audio=j.audio[0];st.dur=d;st.explain=(j.explain||[])[0]||"";st.exDur=st.explain?await probe(st.explain):0;if(!st.exDur)st.explain="";
             const got=[];if(j.date){$("#fDate").value=j.date;$("#fIssue").value=j.date.slice(0,7);got.push("日期")}if(j.issue&&!j.date){$("#fIssue").value=j.issue}
             if(j.title){$("#fTitle").value=j.title;got.push("標題")}
-            const sel=$("#fCat"),cat="空中英語教室";if(sel&&[...sel.options].some(o=>o.textContent===cat))sel.value=cat;
+            const mg=magOf(j.audio[0]);if(mg){pickCat(mg.cat);if(!j.date&&mg.issue)$("#fIssue").value=mg.issue}
             const a=$("#fAuto");if(a&&got.length){a.hidden=false;a.textContent=`已從 QR 網頁自動填好${got.join("和")}，需要的話可以改`}
             setSt("已讀到原音",`朗讀 ${fmt(d)}${st.exDur?"・講解 "+fmt(st.exDur):"・沒有講解"}`,true);return}}}
       catch(e){}}const base=$("#fIssue").value||ym;
-    for(const off of [0,-1,1,-2]){const code=issueCode(k.seg,shiftMonth(base,off));
+    const pref=Object.keys(SOYONG).find(c=>SOYONG[c]===$("#fCat").value);
+    const mags=/soyong/i.test(k.host)?[...new Set([pref,"SC","LT"].filter(Boolean))]:[k.seg.toUpperCase()];
+    for(const off of [0,-1,1,-2])for(const mc of mags){const code=issueCode(mc,shiftMonth(base,off));
       const a=`${k.origin}/${k.seg}/MP3/${code}/${k.id}.mp3`;const d=await probe(a);
       if(d){st.audio=a;st.dur=d;st.explain=`${k.origin}/${k.seg}/MP3_More/${code}/${k.id}.mp3`;st.exDur=await probe(st.explain);if(!st.exDur)st.explain="";
-        if(off){$("#fIssue").value=shiftMonth(base,off)}
+        if(off){$("#fIssue").value=shiftMonth(base,off)}if(SOYONG[mc])pickCat(SOYONG[mc]);
         setSt("已讀到原音",`朗讀 ${fmt(d)}${st.exDur?"・講解 "+fmt(st.exDur):"・沒有講解"}`,true);return}}
     st.audio="";setSt("讀不到原音","請確認「期別」選對月份");
   };
@@ -681,7 +689,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.31${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.32${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});

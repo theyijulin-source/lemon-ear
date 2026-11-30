@@ -90,7 +90,7 @@ function splitSentences(text){
   const titleCase=l=>{const w=(l.match(/[A-Za-z][A-Za-z'’-]*/g)||[]).filter(x=>x.length>3);return w.length>=1&&w.filter(x=>/^[A-Z]/.test(x)).length>=Math.ceil(w.length*0.7)&&!/[.!?]["”]?$/.test(l.trim())&&l.trim().length<80};
   let title=null;if(raw.length>1&&raw[0].length<200&&titleCase(raw[0].split("\n")[0])){title=raw.shift().split("\n").map(x=>x.trim()).filter(Boolean).map(x=>/[.!?"”]$/.test(x)?x:x+".").join(" ")}
   // subtitle pasted as its own short paragraph right under the title
-  if(title&&raw.length>1&&raw[0].length<110&&raw[0].split("\n").length<=3&&raw[1].length>raw[0].length)title+=" "+raw.shift().split("\n").map(x=>x.trim()).filter(Boolean).join(" ");
+  if(title&&raw.length>1&&raw[0].length<110&&!/^Conversation\s/i.test(raw[0])&&raw[0].split("\n").length<=3&&raw[1].length>raw[0].length)title+=" "+raw.shift().split("\n").map(x=>x.trim()).filter(Boolean).join(" ");
   const paras=raw.map(p=>p.replace(/\s*\n\s*/g," ").replace(/\s+/g," ").trim()).filter(Boolean);
   const out=[];if(title)out.push({t:title,p:-1});
   paras.forEach((p,pi)=>{

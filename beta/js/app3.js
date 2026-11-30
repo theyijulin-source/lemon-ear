@@ -681,7 +681,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.30${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.31${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});
@@ -711,9 +711,9 @@ function viewFiles(){
   const G=groupLessons([...lessons].sort((a,b)=>(b.date||"").localeCompare(a.date||"")));
   const ck=(attr,label)=>`<input type="checkbox" ${attr} aria-label="${esc(label)}">`;
   V().innerHTML=`<div class="wrap" style="max-width:640px"><header class="page-h" style="flex-direction:row;align-items:center;gap:8px"><a class="back" href="#/settings" aria-label="返回設定">${ICON.back}</a><h1 style="flex:1">課程檔案</h1></header>
-   <p class="small muted" style="margin:0 2px 4px">匯出時會跳出手機的分享選單，可以存到「檔案」、Google 雲端硬碟、LINE 或 AirDrop，存哪裡由你選。</p>
+   <p class="small muted" style="margin:0 2px 4px">匯出時會跳出手機的分享選單，可以存到「檔案」、LINE 或 AirDrop，存哪裡由你選。</p>
    <h2 class="sec">匯入</h2>
-   <div class="box list"><button class="srow" id="fImp"><span class="t"><b>匯入課程檔</b><span>可以一次選很多個，或選整個月的檔。也能從「檔案」App 裡的雲端硬碟選。</span></span><span aria-hidden="true" style="font-size:20px;color:var(--muted)">›</span></button></div>
+   <div class="box list"><button class="srow" id="fImp"><span class="t"><b>匯入課程檔</b><span>可以一次選很多個，或選整個月的檔。</span></span><span aria-hidden="true" style="font-size:20px;color:var(--muted)">›</span></button></div>
    <h2 class="sec" style="display:flex;align-items:center"><span style="flex:1">匯出或刪除</span>${lessons.length?`<button class="mini" id="fAll">全選</button>`:""}</h2>
    ${lessons.length?`<div class="box" id="fTree" style="padding:6px 0">${G.map((g,gi)=>`<div class="ft-cat"><label class="ft-row ft-c">${ck(`data-c="${gi}"`,g.cat)}<b>${esc(g.cat)}</b><span class="small muted">${g.months.reduce((n,m)=>n+m.lessons.length,0)} 課</span></label>
       ${g.months.map((m,mi)=>`<div class="ft-m"><div class="ft-row ft-mh">${ck(`data-m="${gi}.${mi}"`,monthName(m.key))}<button class="ft-open" data-open="${gi}.${mi}" aria-expanded="false"><span>📁 ${esc(monthName(m.key))}</span><span class="small muted">${m.lessons.length} 課</span><i aria-hidden="true"></i></button></div>

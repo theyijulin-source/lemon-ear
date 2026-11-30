@@ -5,6 +5,9 @@ const BETA=/\/beta\//.test(location.pathname);
 const PFX=BETA?"elb.":"el.";
 /* Features that aren't finished stay hidden */
 const FEAT={cards:false,drive:BETA};
+/* "Beta" mark next to features that are only on the test site. When a feature is promoted, remove its BTAG and its line in BETA_ONLY. */
+const BTAG=BETA?'<span class="btag" title="只在測試站">Beta</span>':"";
+const BETA_ONLY=["首頁每個月一個資料夾，每課和每個月有「⋯」選單","「課程檔案」頁：勾選多課一起匯出或刪除，多課匯出成一個檔","重新抓取音檔和單字","大家說英語：自動分辨雜誌、Key Words","對話課（說話者名字、Conversation 標題）對時間","語音辨識改成每 20 秒一段、漏掉的句子放在前後句中間","Google Drive 音檔"];
 document.documentElement.classList.toggle("f-cards",FEAT.cards);document.documentElement.classList.toggle("f-drive",FEAT.drive);document.documentElement.classList.toggle("beta",BETA);
 const DB={
   get(k,d){try{const v=localStorage.getItem(PFX+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
@@ -234,13 +237,13 @@ function groupLessons(ls){const cats={};ls.forEach(l=>{const c=l.category||"其�
   return Object.entries(cats).map(([c,ms])=>({cat:c,months:Object.entries(ms).sort((a,b)=>b[0].localeCompare(a[0])).map(([k,arr])=>({key:k,lessons:arr}))}))}
 /* a small menu that slides up from the bottom */
 function actionSheet(title,acts){const ov=document.createElement("div");ov.className="modal sheetm";ov.setAttribute("role","dialog");ov.setAttribute("aria-modal","true");
-  ov.innerHTML=`<div class="sheet"><b style="font-size:15px">${esc(title)}</b>${acts.map((a,i)=>`<button class="${a.danger?"ghost danger":"ghost"}" data-a="${i}">${esc(a.label)}</button>`).join("")}<button class="mini" data-a="x" style="align-self:center">取消</button></div>`;
+  ov.innerHTML=`<div class="sheet"><b style="font-size:15px">${esc(title)} ${BTAG}</b>${acts.map((a,i)=>`<button class="${a.danger?"ghost danger":"ghost"}" data-a="${i}">${esc(a.label)}${a.beta?" "+BTAG:""}</button>`).join("")}<button class="mini" data-a="x" style="align-self:center">取消</button></div>`;
   document.body.appendChild(ov);const end=()=>ov.remove();
   ov.onclick=e=>{const b=e.target.closest("[data-a]");if(e.target===ov||b&&b.dataset.a==="x"){end();return}if(b){end();acts[+b.dataset.a].run()}};
   const f=ov.querySelector("[data-a]");if(f)f.focus()}
 function lessonMenu(l){actionSheet(l.title,[
   {label:"編輯",run:()=>go(`#/lesson/${encodeURIComponent(l.id)}/edit`)},
-  ...(l.source?[{label:"打開原始網頁 ↗",run:()=>window.open(l.source,"_blank","noopener")},{label:"重新抓取音檔和單字",run:async()=>{if(await syncLesson(l))render()}}]:[]),
+  ...(l.source?[{label:"打開原始網頁 ↗",run:()=>window.open(l.source,"_blank","noopener")},{label:"重新抓取音檔和單字",beta:true,run:async()=>{if(await syncLesson(l))render()}}]:[]),
   {label:"匯出這課",run:()=>exportLessons([l])},
   {label:"刪除這課",danger:true,run:()=>delLessons([l])}])}
 function monthMenu(cat,key,ls){actionSheet(`${cat}・${monthName(key)}（${ls.length} 課）`,[
@@ -265,7 +268,7 @@ function viewHome(){
   const open=settings.openMonths||{};let first=true;
   for(const g of groupLessons(ls)){list+=`<h2 class="sec">${esc(g.cat)}</h2>`;
     for(const m of g.months){const id=g.cat+"|"+m.key;const isOpen=id in open?open[id]:first;first=false;const done=m.lessons.filter(l=>(prog[l.id]||{}).listened).length;
-      list+=`<details class="mfold" data-mk="${esc(id)}" ${isOpen?"open":""}><summary><span class="fi" aria-hidden="true">📁</span><b>${esc(monthName(m.key))}</b><span class="small muted">${m.lessons.length} 課${done?`・聽過 ${done}`:""}</span><button class="more" data-mmore="${esc(id)}" aria-label="這個月的選項">⋯</button></summary><div class="lsgrid">${m.lessons.map(lessonItem).join("")}</div></details>`}}
+      list+=`<details class="mfold" data-mk="${esc(id)}" ${isOpen?"open":""}><summary><span class="fi" aria-hidden="true">📁</span><b>${esc(monthName(m.key))} ${BTAG}</b><span class="small muted">${m.lessons.length} 課${done?`・聽過 ${done}`:""}</span><button class="more" data-mmore="${esc(id)}" aria-label="這個月的選項">⋯</button></summary><div class="lsgrid">${m.lessons.map(lessonItem).join("")}</div></details>`}}
   const bookList=books.filter(b=>homeFilter==="全部"||homeFilter===b);
   if(bookList.length)list+=`<h2 class="sec">書本單字</h2><div class="lsgrid">${bookList.map(b=>{const cs=cards.filter(c=>c.kind==="book"&&c.book===b);const units=[...new Set(cs.map(c=>c.unit).filter(Boolean))];return `<div class="box"><a class="lsn" href="#/cards/${encodeURIComponent(b)}"><div class="d"><b>📘</b></div><div class="t"><span style="font-size:16px;font-weight:700">${esc(b)}</span><span class="small muted">${units.length?units.length+" 個章節・":""}${cs.length} 張卡</span></div></a></div>`}).join("")}</div>`;
   if(!lessons.length&&!books.length)list=`<div class="empty box" style="margin-top:12px">${mascot(96,"hi")}<b style="color:var(--text);font-size:16px">還沒有課程，加第一課吧！</b><span>匯入 Claude 整理好的課程檔，或自己新增一課。</span><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="btn" id="hImp">匯入課程檔</button><a class="ghost" href="#/add" style="text-decoration:none">新增課程</a></div></div>`;

@@ -421,7 +421,7 @@ function viewEdit(id){
       <label class="field">分類<select id="eCat">${cats().map(c=>`<option ${c===D.category?"selected":""}>${esc(c)}</option>`).join("")}<option value="__new">＋ 新增分類</option></select></label>
       <div style="display:flex;gap:8px"><label class="field" style="flex:1">期數<input type="month" id="eIssue" value="${esc(D.issue||"")}"></label><label class="field" style="flex:1">日期<input type="date" id="eDate" value="${esc(D.date||"")}"></label></div>
       <label class="field">原始網頁（QR code 網址）<input type="url" id="eSrc" value="${esc(D.source||"")}" placeholder="https://…" autocapitalize="off" spellcheck="false"></label>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="mini" id="eOpen" target="_blank" rel="noopener" ${/^https:\/\//.test(D.source||"")?`href="${esc(D.source)}"`:'aria-disabled="true" style="opacity:.5;pointer-events:none"'}>打開原始網頁 ↗</a><button class="mini" id="eSync">重新抓取音檔和單字</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="mini" id="eOpen" target="_blank" rel="noopener" ${/^https:\/\//.test(D.source||"")?`href="${esc(D.source)}"`:'aria-disabled="true" style="opacity:.5;pointer-events:none"'}>打開原始網頁 ↗</a><button class="mini" id="eSync">重新抓取音檔和單字 ${BTAG}</button></div>
       <span class="small muted">重新抓取會更新音檔網址；常春藤的課也會更新單字的例句、原音和分級標籤。課文、時間和你改過的中文不會動。</span></div>
       <p class="note">要改練習題或註解，到「進階」直接改。</p>`;
       $("#eTitle").oninput=e=>{D.title=e.target.value;dirty=true};

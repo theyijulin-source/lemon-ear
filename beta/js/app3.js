@@ -79,7 +79,13 @@ const ABBR=/\b(Mr|Mrs|Ms|Dr|St|Jr|Sr|Prof|Mt|vs|etc|No|Vol|e\.g|i\.e|a\.m|p\.m|U
 function splitSentences(text){
   // drop page furniture Live Text picks up: section labels and dates in capitals, bylines, design credits, line numbers
   const junk=l=>{const t=l.trim();return /^(by\s+[A-Z]|page design|illustrated by|photo)/i.test(t)||/^\d{1,2}$/.test(t)||(t.length<40&&/[A-Z]/.test(t)&&!/[a-z]/.test(t))};
-  const raw=text.replace(/\r/g,"").replace(/-\n(?=[a-z])/g,"").split(/\n\s*\n/).map(p=>p.split("\n").filter(l=>!junk(l)).join("\n").trim()).filter(Boolean);
+  // dialogue: a stage direction like "(in the coffee shop)" is not read; a name on its own line belongs to the next line;
+  // each speaker turn and each "Conversation A" heading becomes its own paragraph
+  text=String(text||"").replace(/\r/g,"").split("\n").filter(l=>!/^\s*[(（][^)）]*[)）]\s*$/.test(l)).join("\n")
+    .replace(/^(\s*[A-Z][A-Za-z.'’]{1,14}\s*[:：])\s*\n\s*/gm,"$1 ")
+    .replace(/\n(?=\s*[A-Z][A-Za-z.'’]{1,14}\s*[:：]\s*\S)/g,"\n\n")
+    .replace(/^\s*(Conversation\s+[A-Z0-9])\s*[.:]?\s*$/gim,"\n$1.\n");
+  const raw=text.replace(/-\n(?=[a-z])/g,"").split(/\n\s*\n/).map(p=>p.split("\n").filter(l=>!junk(l)).join("\n").trim()).filter(Boolean);
   // a first paragraph whose first line is a Title Case heading is the title (+ subtitle): the recording reads it before the music
   const titleCase=l=>{const w=(l.match(/[A-Za-z][A-Za-z'’-]*/g)||[]).filter(x=>x.length>3);return w.length>=1&&w.filter(x=>/^[A-Z]/.test(x)).length>=Math.ceil(w.length*0.7)&&!/[.!?]["”]?$/.test(l.trim())&&l.trim().length<80};
   let title=null;if(raw.length>1&&raw[0].length<200&&titleCase(raw[0].split("\n")[0])){title=raw.shift().split("\n").map(x=>x.trim()).filter(Boolean).map(x=>/[.!?"”]$/.test(x)?x:x+".").join(" ")}
@@ -180,8 +186,11 @@ async function analyzeTiming(src,sents,onStep){
   return sents.map((s,k)=>({...s,s:+Math.max(0,G[ends[k]].b-0.08).toFixed(2),e:+Math.min(dur,G[ends[k+1]].a+0.12).toFixed(2)}));
 }
 /* ========== timing v2: syllable-aware alignment that knows the magazine audio layout (free, on the phone) ========== */
+/* dialogue lines start with the speaker's name ("Emily: Hi, Zach."), which the recording does not read */
+const SPK=/^\s*[A-Z][A-Za-z.'’]{1,14}\s*[:：]\s*/;
+const said=t=>String(t||"").replace(SPK,"");
 function sylCount(t){
-  t=String(t).replace(/(\d+):(\d\d)/g,"$1 $2").replace(/\b(1[89]|20)(\d\d)\b/g,"nineteen sixty").replace(/\d[\d,]*/g,m=>" one".repeat(Math.max(1,Math.round(m.replace(/,/g,"").length*1.2))))
+  t=said(t).replace(/(\d+):(\d\d)/g,"$1 $2").replace(/\b(1[89]|20)(\d\d)\b/g,"nineteen sixty").replace(/\d[\d,]*/g,m=>" one".repeat(Math.max(1,Math.round(m.replace(/,/g,"").length*1.2))))
     .replace(/\b[ap]\.m\./gi,"ay em").replace(/\bMr\./g,"mister").replace(/\bMrs\./g,"misses").replace(/\bDr\./g,"doctor");
   let n=0;for(let w of t.toLowerCase().match(/[a-z']+/g)||[]){w=w.replace(/'/g,"");let g=(w.match(/[aeiouy]+/g)||[]).length;
     if(g>1&&/e$/.test(w)&&!/(le|ee)$/.test(w))g--;if(g>1&&/ed$/.test(w)&&!/[td]ed$/.test(w))g--;n+=Math.max(1,g)}
@@ -295,8 +304,8 @@ async function asrRetime(ab,S,wb,more,onStep){
   try{
   const r=await asrRun(await to16k(ab),onStep);onStep("把辨識結果對到課文…");await new Promise(z=>setTimeout(z,30));
   const H=[];for(const c of r.chunks){const ts=c.timestamp||[];const a=ts[0];if(a==null)continue;const b=ts[1]??a+0.3;const w=asrToks(c.text);w.forEach((x,i)=>H.push({w:x,s:a+(b-a)*i/w.length,e:a+(b-a)*(i+1)/w.length}))}
-  const U=[];S.forEach((x,k)=>U.push({t:asrToks(x.t),ref:["s",k]}));
-  if(wb.length){U.push({t:["word","bank"]});wb.forEach((w,k)=>{U.push({t:asrToks(w.w),ref:["w",k]});if(w.ex)U.push({t:asrToks(w.ex),ref:["ex",k]})})}
+  const U=[];S.forEach((x,k)=>U.push({t:asrToks(said(x.t)),ref:["s",k]}));
+  if(wb.length){wb.forEach((w,k)=>{U.push({t:asrToks(w.w),ref:["w",k]});if(w.ex)U.push({t:asrToks(w.ex),ref:["ex",k]})})}
   if(more.length){U.push({t:["more","information"]});more.forEach((w,k)=>U.push({t:asrToks(w.w),ref:["m",k]}))}
   const R=[];U.forEach((u,ui)=>u.t.forEach(w=>R.push({w,u:ui})));
   const n=R.length,m=H.length;if(!n||!m)throw new Error("empty");
@@ -318,9 +327,14 @@ async function asrRetime(ab,S,wb,more,onStep){
     const lead=h[0]-idx[0],trail=idx[idx.length-1]-h[h.length-1];
     const s=Math.max(0,H[hit[h[0]]].s-lead*0.3),e=H[hit[h[h.length-1]]].e+trail*0.3;return {s:+snapS(s).toFixed(2),e:+snapE(e).toFixed(2)}});
   /* sentences: keep the old time where recognition found nothing, and keep the order */
-  const old=S.map(x=>({s:x.s,e:x.e}));
-  U.forEach((u,ui)=>{const v=res[ui];if(!u.ref||!v)return;const [t,k]=u.ref;
-    if(t==="s"){S[k].s=v.s;S[k].e=Math.max(v.s+0.3,v.e)}else if(t==="w"){wb[k].wS=v.s;wb[k].wE=v.e}else if(t==="ex"){wb[k].exS=v.s;wb[k].exE=v.e}else if(t==="m"){more[k].wS=v.s;more[k].wE=v.e}});
+  const old=S.map(x=>({s:x.s,e:x.e}));const heard=new Array(S.length).fill(false);
+  U.forEach((u,ui)=>{const v=res[ui];if(!u.ref)return;const [t,k]=u.ref;
+    if(!v){if(ok>=lines*0.5){if(t==="w"||t==="m"){const w=t==="w"?wb[k]:more[k];delete w.wS;delete w.wE}else if(t==="ex"){delete wb[k].exS;delete wb[k].exE}}return}
+    if(t==="s"){S[k].s=v.s;S[k].e=Math.max(v.s+0.3,v.e);heard[k]=true}else if(t==="w"){wb[k].wS=v.s;wb[k].wE=v.e}else if(t==="ex"){wb[k].exS=v.s;wb[k].exE=v.e}else if(t==="m"){more[k].wS=v.s;more[k].wE=v.e}});
+  for(let k=0;k<S.length;k++){if(heard[k])continue;let a=k;while(a<S.length&&!heard[a])a++;
+    if(k>0&&a<S.length){const t0=S[k-1].e+0.15,t1=S[a].s-0.15,run=[];for(let q=k;q<a;q++)run.push(sylCount(S[q].t)||1);const tot=run.reduce((x,y)=>x+y,0);
+      if(t1-t0>0.3*run.length){let t=t0;run.forEach((n,q)=>{const d=(t1-t0)*n/tot;S[k+q].s=+t.toFixed(2);S[k+q].e=+(t+d-0.1).toFixed(2);t+=d});for(let q=k;q<a;q++)heard[q]=true}}
+    k=a}
   for(let k=1;k<S.length;k++)if(S[k].s<=S[k-1].s+0.2){if(old[k].s>S[k-1].s+0.2){S[k].s=old[k].s;S[k].e=old[k].e}else{S[k].s=+(S[k-1].s+0.3).toFixed(2);S[k].e=Math.max(S[k].e,S[k].s+0.3)}}
   for(let k=0;k<S.length-1;k++){if(S[k].e>S[k+1].s-0.02)S[k].e=+(S[k+1].s-0.02).toFixed(2);if(S[k].e<S[k].s+0.2)S[k].e=+(S[k].s+0.2).toFixed(2)}
   return {ok,lines,coarse:r.coarse};
@@ -689,7 +703,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.32${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.33${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});

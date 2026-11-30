@@ -6,6 +6,7 @@ import { pipeline, env } from "https://cdn.jsdelivr.net/npm/@huggingface/transfo
 env.allowLocalModels = false;
 const MODEL = "Xenova/whisper-tiny.en";
 let asr = null;
+// 20-second pieces: with 30, the model sometimes skips a whole stretch read over background music
 
 self.onmessage = async e => {
   const { audio } = e.data;
@@ -25,10 +26,10 @@ self.onmessage = async e => {
     self.postMessage({ type: "step" });
     let out;
     try {
-      out = await asr(audio, { return_timestamps: "word", chunk_length_s: 30, stride_length_s: 5 });
+      out = await asr(audio, { return_timestamps: "word", chunk_length_s: 20, stride_length_s: 4 });
     } catch (err) {
       // some devices fail on word timing: fall back to phrase timing
-      out = await asr(audio, { return_timestamps: true, chunk_length_s: 30, stride_length_s: 5 });
+      out = await asr(audio, { return_timestamps: true, chunk_length_s: 20, stride_length_s: 4 });
       out.coarse = true;
     }
     self.postMessage({ type: "done", chunks: out.chunks || [], coarse: !!out.coarse });

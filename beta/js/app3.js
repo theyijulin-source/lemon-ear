@@ -301,8 +301,8 @@ async function relayOk(u){try{const r=await fetch(u+"/ping");const j=await r.jso
 let relayAsk=null;
 function askRelay(){return relayAsk||(relayAsk=new Promise(res=>{
   const ov=document.createElement("div");ov.className="modal";ov.setAttribute("role","dialog");ov.setAttribute("aria-modal","true");ov.setAttribute("aria-labelledby","mT");
-  ov.innerHTML=`<div class="sheet"><b id="mT" style="font-size:18px">這是常春藤的網址</b>
-   <span class="small muted">常春藤的網站要透過你自己的中繼站才讀得到。請貼上你在 Cloudflare 架好的中繼站網址，只要填一次，之後會記住。</span>
+  ov.innerHTML=`<div class="sheet"><b id="mT" style="font-size:18px">請填一次中繼站網址</b>
+   <span class="small muted">雜誌網站不讓其他網站讀取它的網頁和音檔，要透過你自己的中繼站，App 才能自動填標題、對好每句時間、讓例句有聲音。請貼上你在 Cloudflare 架好的中繼站網址，只要填一次，之後會記住。</span>
    <label class="field">中繼站網址<input type="url" id="mRelay" placeholder="https://lemon-ear-relay.你的名稱.workers.dev" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
    <span class="small" id="mMsg"></span>
    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" id="mLater">先不要</button><button class="btn" id="mSave">儲存並繼續</button></div></div>`;
@@ -428,7 +428,7 @@ function viewAddMag(){
   const resolveIvy=async k=>{
     if(st.ivyPage===k.page&&st.audio)return;st.ivyPage="";
     st.audio="";st.explain="";
-    if(!relayBase()){setSt("常春藤的網址要透過中繼站","");if(!await askRelay()){setSt("常春藤的網址要透過中繼站","之後可以到「設定 → 常春藤中繼站」填入網址");return}}
+    if(!relayBase()){setSt("常春藤的網址要透過中繼站","");if(!await askRelay()){setSt("常春藤的網址要透過中繼站","之後可以到「設定 → 中繼站」填入網址");return}}
     setSt("透過中繼站找原音中…","");
     let j;try{j=await relayPage(k.page)}catch(e){setSt("中繼站讀不到這一頁",String(e.message||e));return}
     if(!j.audio||!j.audio.length){setSt("這一頁找不到音檔","可能是訂閱限定的文章，或不是課程頁");return}
@@ -450,6 +450,7 @@ function viewAddMag(){
     if(isIvy(k.host)){await resolveIvy(k);return}
     if(!k.id){setSt("看不懂這個網址","請確認是雜誌 QR code 的網址");return}
     setSt("找原音中…","");
+    if(!relayBase()&&/studioclassroom\.soyong\.com\.tw$/i.test(k.host))await askRelay();
     if(relayBase()&&/studioclassroom\.soyong\.com\.tw$/i.test(k.host)){
       try{const j=await relayPage(k.page);
         if(j&&j.audio&&j.audio.length){const d=await probe(j.audio[0]);
@@ -575,9 +576,9 @@ function viewSettings(){
     <div class="srow"><span class="t"><b>匯出全部資料</b><span style="${old?"color:var(--err)":""}">${lb?`上次備份：${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><button class="btn" id="sBak">備份</button></div>
     <button class="srow" id="sRes"><span class="t"><b>從備份還原</b><span>換手機、或手機和電腦之間搬資料時用</span></span></button>
    </div>
-   <details class="box fold"><summary><b>常春藤中繼站</b><span class="small ${settings.relay?"okc":"muted"}">${settings.relay?"已設定":"未設定"}</span></summary>
+   <details class="box fold"><summary><b>中繼站</b><span class="small ${settings.relay?"okc":"muted"}">${settings.relay?"已設定":"未設定"}</span></summary>
    <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:10px">
-    <span class="small muted">常春藤的網站不讓其他網站讀它的網頁。填入你在 Cloudflare 架好的中繼站網址，貼常春藤的 QR 網址時就能自動找到音檔、對好每句時間。</span>
+    <span class="small muted">雜誌網站不讓其他網站讀取它的網頁和音檔。填入你在 Cloudflare 架好的中繼站網址後，掃 QR code 就能自動填標題和日期、找到音檔、對好每句時間，單字的例句也會有聲音。</span>
     <label class="field">中繼站網址<input type="url" id="sRelay" value="${esc(settings.relay||"")}" placeholder="https://lemon-ear-relay.你的名稱.workers.dev" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sRel">儲存並測試</button><span class="small" id="sRelMsg"></span></div>
    </div></details>
@@ -591,7 +592,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.23${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.24${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});
@@ -631,7 +632,7 @@ else setTimeout(()=>{
   ov.innerHTML=`<div class="sheet"><div style="display:flex;align-items:center;gap:10px">${mascot(44,"hi")}<b id="wT" style="font-size:19px">歡迎來到 Lemon Ear</b></div>
    <div style="display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.6">
     <div><b>新增課程</b><br>按「＋ 新增課程」，掃雜誌上的 QR code 或貼上網址，App 會找到原音。再貼上課文，就會自動對好每一句的時間。</div>
-    <div><b>常春藤</b><br>第一次貼常春藤的網址時，會請你填一次自己的中繼站網址，之後音檔、課文和單字都會自動抓。</div>
+    <div><b>中繼站</b><br>第一次掃 QR code 時，會請你填一次自己的中繼站網址。有了它，App 才能自動填標題、對好每句時間、讓例句有聲音。</div>
     <div><b>設定</b><br>可以換介面顏色、匯入課程檔、備份與還原。課程只存在這台裝置，記得偶爾到設定按「備份」。</div>
    </div>
    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" id="wOk">知道了</button><button class="btn" id="wAdd">新增第一課</button></div></div>`;

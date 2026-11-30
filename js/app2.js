@@ -43,18 +43,35 @@ function markSent(i,scroll=true){
   if(L&&i>=0){P(L.id).lastIdx=i;saveProg()}
   updateBar();
 }
+/* drag (or tap) a progress track to move through the recording */
+function makeSeek(tr,getDur,onMove,onDone){if(!tr)return;tr.classList.add("seek");tr.setAttribute("role","slider");tr.setAttribute("aria-label","播放進度");tr.tabIndex=0;
+  if(!tr.querySelector("b"))tr.appendChild(document.createElement("b"));
+  const at=e=>{const r=tr.getBoundingClientRect();return Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*(getDur()||0)};
+  let drag=false;
+  tr.addEventListener("pointerdown",e=>{if(!getDur())return;drag=true;tr.classList.add("drag");try{tr.setPointerCapture(e.pointerId)}catch(x){}onMove(at(e));e.preventDefault()});
+  tr.addEventListener("pointermove",e=>{if(drag)onMove(at(e))});
+  const end=e=>{if(!drag)return;drag=false;tr.classList.remove("drag");onDone(at(e))};
+  tr.addEventListener("pointerup",end);tr.addEventListener("pointercancel",()=>{drag=false;tr.classList.remove("drag")});
+  tr.addEventListener("keydown",e=>{const d=getDur();if(!d)return;const cur=tr._t||0;if(e.key==="ArrowRight"){onDone(Math.min(d,cur+5));e.preventDefault()}if(e.key==="ArrowLeft"){onDone(Math.max(0,cur-5));e.preventDefault()}});
+  tr.dataset.seek="1"}
+function paintTrack(tr,t,d){if(!tr)return;const pc=d?Math.min(100,t/d*100):0;tr._t=t;tr.firstElementChild.style.width=pc+"%";const b=tr.querySelector("b");if(b)b.style.left=pc+"%"}
 function updateBar(){
-  const tr=$("#trk");if(!tr||!L)return;const dur=L.duration||au.duration||1;const t=au.currentTime||0;
-  tr.firstElementChild.style.width=Math.min(100,t/dur*100)+"%";$("#tNow").textContent=fmt(t);$("#tDur").textContent=fmt(dur);
+  const tr=$("#trk");if(!tr||!L||tr.classList.contains("drag"))return;const dur=L.duration||au.duration||1;const t=au.currentTime||0;
+  paintTrack(tr,t,dur);$("#tNow").textContent=fmt(t);$("#tDur").textContent=fmt(dur);
 }
+/* phones (iPhone especially) drop the first ~0.2 s after a jump: start a little early, inside the pause before the sentence, and only press play once the jump has landed */
+function leadIn(i){const S=SS(),s=S[i];if(!s)return 0;const prev=S[i-1];const room=prev?s.s-prev.e:s.s;return Math.max(0,Math.min(0.3,room-0.02))}
+function seekPlay(a,t,onErr){const go=()=>{a.play().catch(e=>{onErr&&onErr(e)})};
+  if(Math.abs(a.currentTime-t)<0.01){go();return}
+  let done=false;const fin=()=>{if(done)return;done=true;go()};a.addEventListener("seeked",fin,{once:true});setTimeout(fin,400);a.currentTime=Math.max(0,t)}
 async function startAt(i,once=false){
   if(!L)return;
   if(!await loadLessonAudio(L)){toast("找不到這課的音檔");return}
   span=null;clearTimeout(ENG.timer);ENG.timer=null;ENG.rep=0;ENG.on=true;ENG.once=once;ENG.pauseAfter=false;ex.pause();
   au.playbackRate=curRate();
   const s=SS()[i];if(!s)return;
-  const seekPlay=()=>{au.currentTime=s.s;au.play().catch(()=>{ENG.on=false;setPlayIcon();toast("音檔播不出來，請確認網路連線")})};
-  if(au.readyState>=1)seekPlay();else au.addEventListener("loadedmetadata",seekPlay,{once:true});
+  const sp=()=>seekPlay(au,s.s-leadIn(i),()=>{ENG.on=false;setPlayIcon();toast("音檔播不出來，請確認網路連線")});
+  if(au.readyState>=1)sp();else au.addEventListener("loadedmetadata",sp,{once:true});
   markSent(i,!once);setPlayIcon();tick();
 }
 function check(){
@@ -69,14 +86,14 @@ function onSentEnd(){
   if(ENG.once){stopEngine();return}
   if(ENG.pauseAfter){const n=ENG.idx+1;stopEngine();if(n<S.length)markSent(n,false);return}
   let next=ENG.idx+1,delay,seek=null;
-  if(mode==="loop"&&ENG.rep<2){ENG.rep++;next=ENG.idx;seek=s.s;delay=900}
-  else if(mode==="shadow"){ENG.rep=0;delay=((s.e-s.s)/r*1.2+0.8)*1000;seek=S[next]?S[next].s:null}
-  else{ENG.rep=0;delay=500;if(S[next]&&(mode==="loop"||au.currentTime>S[next].s+0.05))seek=S[next].s}
+  if(mode==="loop"&&ENG.rep<2){ENG.rep++;next=ENG.idx;seek=s.s-leadIn(ENG.idx);delay=900}
+  else if(mode==="shadow"){ENG.rep=0;delay=((s.e-s.s)/r*1.2+0.8)*1000;seek=S[next]?S[next].s-leadIn(next):null}
+  else{ENG.rep=0;delay=500;if(S[next]&&(mode==="loop"||au.currentTime>S[next].s+0.05))seek=S[next].s-leadIn(next)}
   if(next>=S.length){
     if(!settings.loopAll){finishLesson();return}
     if(L){const p=P(L.id);if(!p.listened){p.listened=true;saveProg()}logToday("listened")}
     next=0;seek=S[0].s;delay=1500}
-  ENG.timer=setTimeout(()=>{ENG.timer=null;if(!ENG.on)return;if(seek!=null)au.currentTime=seek;au.play().catch(()=>{});markSent(next)},delay);
+  ENG.timer=setTimeout(()=>{ENG.timer=null;if(!ENG.on)return;if(seek!=null)seekPlay(au,seek);else au.play().catch(()=>{});markSent(next)},delay);
 }
 let span=null;
 function wbOf(l,word){return l?(l.words||[]).find(x=>x.w.toLowerCase()===String(word||"").toLowerCase()):null}
@@ -84,12 +101,12 @@ async function playSpan(l,s,e){
   stopEngine();ex.pause();L=l;
   if(!await loadLessonAudio(l)){toast("找不到這課的音檔");return}
   span={s,e};au.playbackRate=1;
-  const go=()=>{au.currentTime=s;au.play().catch(()=>{span=null;toast("音檔播不出來，請確認網路連線")})};
+  const go=()=>seekPlay(au,s-0.2,()=>{span=null;toast("音檔播不出來，請確認網路連線")});
   if(au.readyState>=1)go();else au.addEventListener("loadedmetadata",go,{once:true});
   const f=()=>{if(!span)return;if(au.currentTime>=span.e){au.pause();span=null;return}requestAnimationFrame(f)};requestAnimationFrame(f);
 }
 const clipAu=new Audio();
-function playUrl(u){stopEngine();ex.pause();clipAu.src=u;clipAu.play().catch(()=>toast("音檔播不出來，請確認網路連線"))}
+function playUrl(u){stopEngine();ex.pause();const err=()=>toast("音檔播不出來，請確認網路連線");if(clipAu.src===u){clipAu.pause();seekPlay(clipAu,0,err)}else{clipAu.src=u;clipAu.play().catch(err)}}
 function playEx(l,b){if(b.exAudio)playUrl(b.exAudio);else playSpan(l,b.exS,b.exE)}
 function sayWord(l,word){const w=wbOf(l,word);if(w&&w.wAudio){playUrl(w.wAudio);return}if(w&&w.wS!=null){playSpan(l,w.wS,w.wE);return}say(word)}
 const exBlock=(l,w,label)=>{const wb=wbOf(l,w.w||w.head);if(!w.ex)return "";
@@ -199,6 +216,11 @@ function viewLesson(id,tab){
   renderAdded();loadLessonAudio(L);
   const last=P(L.id).lastIdx;if(last>=0&&last<SS().length){markSent(last,false)}
   $("#play").onclick=()=>{if(ENG.on){stopEngine()}else startAt(Math.max(ENG.idx,0))};
+  { // progress bar: drag to a spot; playback picks up from the sentence there
+    const sentAt=t=>{const S=SS();let k=0;for(let i=0;i<S.length;i++)if(S[i].s<=t+0.05)k=i;return k};
+    const d=()=>L.duration||au.duration||0;
+    makeSeek($("#trk"),d,t=>{paintTrack($("#trk"),t,d());$("#tNow").textContent=fmt(t)},t=>{const k=sentAt(t);
+      if(ENG.on)startAt(k);else{au.currentTime=SS()[k]?SS()[k].s:t;markSent(k);ENG.idx=k;P(L.id).lastIdx=k;saveProg();updateBar()}});}
   $("#stop").onclick=()=>{stopEngine();au.currentTime=0;markSent(-1,false);P(L.id).lastIdx=-1;saveProg()};
   $("#prev").onclick=()=>{const i=Math.max(0,ENG.idx-1);if(ENG.on)startAt(i);else markSent(i)};
   $("#next").onclick=()=>{const i=Math.min(SS().length-1,ENG.idx+1);if(ENG.on)startAt(i);else markSent(i)};
@@ -220,7 +242,7 @@ async function viewExplain(ac){
   V().innerHTML=`<div class="wrap">${lessonHeader(L,"explain")}
   ${L.explainAudio?`<div class="box player">
     <div style="display:flex;justify-content:space-between;font-size:12px" class="muted"><span>老師講解・<span id="xDur">--:--</span></span>${p.exPos>5?`<span class="okc">從上次 ${fmt(p.exPos)} 繼續</span>`:""}</div>
-    <div class="track" id="xTrk" style="height:4px"><i></i></div>
+    <div class="track" id="xTrk" style="flex:none;margin:10px 6px"><i></i></div>
     <div style="display:flex;justify-content:space-between;font-size:11px;font-variant-numeric:tabular-nums" class="muted"><span id="xNow">0:00</span><span id="xAB"></span></div>
     <div class="row"><button class="icon" id="xBack" aria-label="倒退 10 秒">−10</button><button class="icon big" id="xPlay" aria-label="播放">${ICON.play}</button><button class="icon" id="xFwd" aria-label="快轉 10 秒">+10</button>
     <select id="xRate" aria-label="速度" style="height:38px;border:1px solid var(--line);border-radius:999px;background:var(--paper);font-size:13px;padding:0 8px"><option value="0.9">0.9×</option><option value="1" selected>1.0×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select>
@@ -236,7 +258,7 @@ async function viewExplain(ac){
   if(ex.dataset.lid!==L.id){ex.src=src;ex.dataset.lid=L.id;ex.addEventListener("loadedmetadata",()=>{if(p.exPos)ex.currentTime=p.exPos},{once:true})}
   let A=null,B=null,lastSave=0;
   const dur=()=>ex.duration||L.explainDuration||0;
-  const paint=()=>{const d=dur();$("#xDur").textContent=d?fmt(d):"--:--";$("#xNow").textContent=fmt(ex.currentTime);$("#xTrk").firstElementChild.style.width=(d?ex.currentTime/d*100:0)+"%";
+  const paint=()=>{const d=dur();$("#xDur").textContent=d?fmt(d):"--:--";$("#xNow").textContent=fmt(ex.currentTime);if(!$("#xTrk").classList.contains("drag"))paintTrack($("#xTrk"),ex.currentTime,d);
     $("#xPlay").innerHTML=ex.paused?ICON.play:ICON.pause;$("#xAB").textContent=A!=null?`A ${fmt(A)}${B!=null?" → B "+fmt(B):" → 按一下設 B"}`:"";
     const tr=$("#xTrk");$$("u",tr).forEach(u=>u.remove());if(d)p.bm.forEach(b=>{const u=document.createElement("u");u.style.left=(b.t/d*100)+"%";tr.appendChild(u)})};
   const renderBm=()=>{const el=$("#bms");p.bm.sort((a,b)=>a.t-b.t);el.innerHTML=p.bm.length?p.bm.map((b,i)=>`<div class="bm"><b data-go="${i}">${fmt(b.t)}</b><input data-note="${i}" value="${esc(b.note||"")}" placeholder="寫一句筆記（選填）" aria-label="書籤筆記"><button data-del="${i}" aria-label="刪除書籤">×</button></div>`).join(""):`<div class="bm muted" style="font-size:13px">聽到重點時按「加書籤」</div>`;paint()};
@@ -253,7 +275,7 @@ async function viewExplain(ac){
   ex.loop=!!settings.exLoop;
   $("#xLoop").onclick=()=>{settings.exLoop=!settings.exLoop;saveSettings();ex.loop=settings.exLoop;const b=$("#xLoop");b.setAttribute("aria-pressed",settings.exLoop);b.innerHTML=settings.exLoop?ICON.rep:ICON.rep1;toast(settings.exLoop?"講解循環播放":"講解播一次就停")};
   $("#xAb").onclick=()=>{if(A==null){A=ex.currentTime}else if(B==null){B=ex.currentTime>A?ex.currentTime:null;if(B==null)A=null}else{A=B=null}$("#xAb").setAttribute("aria-pressed",A!=null);paint()};
-  $("#xTrk").onclick=e=>{const r=e.currentTarget.getBoundingClientRect();if(dur())ex.currentTime=(e.clientX-r.left)/r.width*dur()};
+  makeSeek($("#xTrk"),dur,t=>{paintTrack($("#xTrk"),t,dur());$("#xNow").textContent=fmt(t)},t=>{ex.currentTime=t;paint()});
   $("#xBm").onclick=()=>{p.bm.push({t:ex.currentTime,note:""});saveProg();renderBm();const i=p.bm.findIndex(b=>Math.abs(b.t-ex.currentTime)<.01);const inp=$(`[data-note="${i}"]`);if(inp)inp.focus()};
   $("#bms").addEventListener("click",e=>{const g=e.target.closest("[data-go]");if(g){ex.currentTime=p.bm[+g.dataset.go].t;ex.play().catch(()=>{})}const d=e.target.closest("[data-del]");if(d){p.bm.splice(+d.dataset.del,1);saveProg();renderBm()}});
   $("#bms").addEventListener("input",e=>{const n=e.target.closest("[data-note]");if(n){p.bm[+n.dataset.note].note=n.value;saveProg()}});
@@ -344,9 +366,23 @@ function viewEdit(id){
   const toP=()=>{let c=0,first=true;D.sentences.forEach(s=>{if((s.p??0)<0){delete s._np;return}if(!first&&s._np)c++;s.p=c;first=false;delete s._np})};
   fromP();
   let tab=sessionStorage.getItem("el.etab")||"basic",dirty=false;
-  cleanup=()=>{stopEngine();ex.pause()};
+  cleanup=()=>{stopEngine();ex.pause();au.pause()};
   const T=[["basic","基本資料"],["sent","聽讀句子"],["words","單字"],["adv","進階"]];
   const n2=v=>v==null||v===""?"":(+v).toFixed(2);
+  const ft=v=>{v=+v||0;const m=Math.floor(v/60),x=(v-m*60).toFixed(1);return m+":"+(x<10?"0":"")+x};
+  let tapI=-1,openT=-1;
+  /* sentence i now starts where the user wants: re-time everything after it */
+  const realign=async(i,oldS)=>{const S=D.sentences;openT=i;
+    const pv=S[i-1];
+    if(pv&&S[i].s<=pv.s+0.2){if(oldS!=null)S[i].s=oldS;draw();toast("這個時間比上一句還早，請再試一次");return}
+    if(S[i].e<=S[i].s)S[i].e=+(S[i].s+0.5).toFixed(2);
+    const ov=document.createElement("div");ov.className="modal";ov.innerHTML=`<div class="sheet" style="align-items:center;text-align:center"><div class="notes-anim">${mascot(54,"listen")}</div><b id="raT">重新對齊中…</b><span class="small muted" id="raS">準備音檔</span></div>`;document.body.appendChild(ov);
+    try{const n=await realignFrom(L,D,i,t=>{const e=$("#raS");if(e)e.textContent=t});dirty=true;toast(`已從第 ${i+1} 句往後重新對齊（${n} 句有調整），記得按「儲存」`)}
+    catch(e){const d=oldS==null?0:(+S[i].s)-oldS;
+      if(d){for(let k=i+1;k<S.length;k++){S[k].s=+(S[k].s+d).toFixed(2);S[k].e=+(S[k].e+d).toFixed(2)}S[i].e=+(S[i].e+d).toFixed(2);dirty=true}
+      toast(/studioclassroom/i.test(L.audio||"")&&!relayBase()?"讀不到音檔來分析（空英要設中繼站），先把後面的句子一起往後推":d?"這次沒辦法重新分析，先把後面的句子一起平移":"這次沒辦法重新分析音檔")}
+    finally{ov.remove()}
+    draw()};
   const back=`#/lesson/${encodeURIComponent(id)}/listen`;
   V().innerHTML=`<div class="wrap"><div class="lhead"><div class="ttl"><a class="back" href="${back}" id="eBack" aria-label="返回">${ICON.back}</a><div style="flex:1;min-width:0;display:flex;flex-direction:column"><span class="en">編輯課程</span><span class="small muted">${esc(orig.title)}</span></div><button class="btn" id="eSave">儲存</button></div>
    <nav class="seg" id="eTabs">${T.map(([k,n])=>`<a href="javascript:void 0" data-et="${k}">${n}</a>`).join("")}</nav></div><div id="eBody" style="padding:14px 0 40px;display:flex;flex-direction:column;gap:10px"></div></div>`;
@@ -355,7 +391,11 @@ function viewEdit(id){
     return `<div class="box" data-si="${i}" style="padding:12px;display:flex;flex-direction:column;gap:8px">
      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b class="small">第 ${i+1} 句${isT?"・標題":""}</b>${!isT&&i>0?`<label class="small" style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-k="np" ${np?"checked":""}>另起一段</label>`:""}<span style="flex:1"></span><button class="icon" data-play aria-label="聽這句" style="width:32px;height:32px">${ICON.play}</button></div>
      <textarea class="in en" data-k="t" rows="2" style="font-size:16px">${esc(s.t)}</textarea>
-     <details><summary class="small muted">時間（秒）</summary><div style="display:flex;gap:8px;margin-top:6px"><label class="field" style="flex:1">開始<input type="number" step="0.01" inputmode="decimal" data-k="s" value="${n2(s.s)}"></label><label class="field" style="flex:1">結束<input type="number" step="0.01" inputmode="decimal" data-k="e" value="${n2(s.e)}"></label></div></details>
+     <details ${openT===i?"open":""}><summary class="small muted">時間 ${ft(s.s)} – ${ft(s.e)}</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">
+      <span class="small muted">數字是這句在整個音檔裡從第幾秒開始、到第幾秒結束（例如 75.30 就是 1 分 15.3 秒）。</span>
+      <div style="display:flex;gap:8px"><label class="field" style="flex:1">開始（秒）<input type="number" step="0.01" inputmode="decimal" data-k="s" value="${n2(s.s)}"></label><label class="field" style="flex:1">結束（秒）<input type="number" step="0.01" inputmode="decimal" data-k="e" value="${n2(s.e)}"></label></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini" data-tap>${tapI===i?"聽到這句開頭就按我":"邊聽邊抓開始時間"}</button><button class="mini" data-realign>從這句往後重新對齊</button></div>
+      <span class="small muted">改了開始時間，這句之後的句子和單字會自動重新對齊。</span></div></details>
      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="mini" data-ins>＋ 下面加一句</button>${i<D.sentences.length-1?`<button class="mini" data-merge>和下一句合併</button>`:""}<button class="mini" data-del style="color:var(--err)">刪除這句</button></div></div>`};
   const wrow=(w,i)=>`<div class="box" data-wi="${i}" style="padding:12px;display:flex;flex-direction:column;gap:8px">
      <div style="display:flex;gap:8px"><label class="field" style="flex:2">單字／片語<input data-k="w" value="${esc(w.w||"")}" autocapitalize="off" spellcheck="false"></label><label class="field" style="flex:1">詞性<input data-k="pos" value="${esc(w.pos||"")}" autocapitalize="off"></label></div>
@@ -377,7 +417,15 @@ function viewEdit(id){
       $("#eIssue").onchange=e=>{D.issue=e.target.value;dirty=true};$("#eDate").onchange=e=>{D.date=e.target.value;dirty=true};
       $("#eCat").onchange=e=>{let v=e.target.value;if(v==="__new"){v=(prompt("新分類的名稱")||"").trim();if(!v){e.target.value=D.category;return}if(!settings.categories.includes(v)){settings.categories.push(v);saveSettings()}}D.category=v;dirty=true;draw()};
     }else if(tab==="sent"){
-      b.innerHTML=`<p class="small muted">改錯字、加減句子或分段。整課的音檔不會變，只會改字幕。</p>`+D.sentences.map(row).join("")+`<button class="ghost" id="eAddS">＋ 在最後加一句</button>`;
+      b.innerHTML=`<button class="ghost" id="eAsr">用語音辨識重新對時間（測試中）</button><p class="small muted">改錯字、加減句子或分段。整課的音檔不會變，只會改字幕。</p>`+D.sentences.map(row).join("")+`<button class="ghost" id="eAddS">＋ 在最後加一句</button>`;
+      $("#eAsr").onclick=async()=>{if(!asrConsent())return;
+        const ov=document.createElement("div");ov.className="modal";ov.innerHTML=`<div class="sheet" style="align-items:center;text-align:center">${mascot(54,"listen")}<b>重新對時間中…</b><span class="small muted" id="raS">準備音檔</span></div>`;document.body.appendChild(ov);
+        const st=t=>{const e=$("#raS");if(e)e.textContent=t};
+        try{const ab=await lessonAB(L,st);const sc=/studioclassroom/i.test(L.audio||"");
+          const r=await asrRetime(ab,D.sentences,sc?D.words.filter(w=>w.tag==="Word Bank"):[],sc?D.words.filter(w=>w.tag==="More"):[],st);
+          D.timing="asr";dirty=true;toast(`對好了（語音辨識對到 ${r.ok}/${r.lines} 行），記得按「儲存」`)}
+        catch(e){toast(/studioclassroom/i.test(L.audio||"")&&!relayBase()?"讀不到音檔（空英要設中繼站）":"語音辨識沒有成功："+String(e.message||e).slice(0,60))}
+        finally{ov.remove()}draw()};
       $("#eAddS").onclick=()=>{const l=D.sentences[D.sentences.length-1];const t=l?l.e:0;D.sentences.push({t:"",s:t,e:t,p:l?Math.max(0,l.p??0):0,_np:false});dirty=true;draw()};
     }else if(tab==="words"){
       const tags=[...new Set(D.words.map(w=>w.tag).filter(Boolean))];
@@ -404,10 +452,16 @@ function viewEdit(id){
   $("#eBody").addEventListener("click",e=>{const sr=e.target.closest("[data-si]"),wr=e.target.closest("[data-wi]");
     if(sr){const i=+sr.dataset.si,S=D.sentences,s=S[i];
       if(e.target.closest("[data-play]")){if(s.e>s.s)playSpan(L,s.s,s.e);else toast("這句還沒有時間");return}
+      if(e.target.closest("[data-tap]")){
+        if(tapI!==i){(async()=>{stopEngine();ex.pause();span=null;if(!await loadLessonAudio(L)){toast("找不到這課的音檔");return}au.playbackRate=1;tapI=i;openT=i;draw();seekPlay(au,Math.max(0,(+s.s||0)-4),()=>toast("音檔播不出來"));toast("從這句前 4 秒開始播，聽到這句第一個字就按")})();return}
+        const old=+s.s||0;const t=Math.max(0,+(au.currentTime-0.2).toFixed(2));au.pause();tapI=-1;s.s=t;if(s.e<=t)s.e=t+0.5;realign(i,old);return}
+      if(e.target.closest("[data-realign]")){realign(i,null);return}
       if(e.target.closest("[data-ins]")){const m=+(((s.s||0)+(s.e||0))/2).toFixed(2);const old=s.e;s.e=m;S.splice(i+1,0,{t:"",s:m,e:old,p:Math.max(0,s.p??0),_np:false});dirty=true;draw();const f=$(`[data-si="${i+1}"] [data-k="t"]`);if(f)f.focus();toast("新的一句先用這句後半段的時間");return}
       if(e.target.closest("[data-merge]")){const n=S[i+1];s.t=(s.t+" "+n.t).trim();s.e=n.e;S.splice(i+1,1);dirty=true;draw();return}
       if(e.target.closest("[data-del]")){if(!confirm("刪除這句？"))return;S.splice(i,1);dirty=true;draw();return}}
     if(wr&&e.target.closest("[data-wdel]")){const w=D.words[+wr.dataset.wi];if(!confirm(`刪除「${w.w||"這個字"}」？`))return;D.words.splice(+wr.dataset.wi,1);dirty=true;draw()}});
+  $("#eBody").addEventListener("focusin",e=>{const t=e.target;if(t.dataset&&t.dataset.k==="s")t.dataset.old=t.value});
+  $("#eBody").addEventListener("change",e=>{const t=e.target;if(t.dataset.k!=="s")return;const sr=t.closest("[data-si]");if(!sr)return;const v=parseFloat(t.value),o=parseFloat(t.dataset.old);if(isNaN(v)||v===o)return;realign(+sr.dataset.si,isNaN(o)?null:o)});
   $("#eBack").onclick=e=>{if(dirty&&!confirm("還沒儲存，確定要離開嗎？"))e.preventDefault()};
   $("#eSave").onclick=()=>{
     D.sentences=D.sentences.filter(s=>String(s.t||"").trim());D.sentences.forEach(s=>{s.t=s.t.trim();s.s=+s.s||0;s.e=+s.e||0;if(s.e<s.s)s.e=s.s});

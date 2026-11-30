@@ -279,7 +279,7 @@ async function to16k(ab){const OC=window.OfflineAudioContext||window.webkitOffli
 function asrRun(pcm,onStep){return new Promise((res,rej)=>{const w=asrWorker();const t0=Date.now();let tick=null;const stop=()=>clearInterval(tick);
   w.onmessage=e=>{const m=e.data;
     if(m.type==="download")onStep(`下載語音辨識模型 ${Math.round(m.loaded/m.total*100)}%（只有第一次要下載）`);
-    else if(m.type==="step"){if(!settings.asrModel){settings.asrModel=true;saveSettings()}onStep("語音辨識中…");tick=setInterval(()=>onStep(`語音辨識中，已經 ${Math.round((Date.now()-t0)/1000)} 秒（一課約 1–3 分鐘，請不要鎖螢幕）`),1000)}
+    else if(m.type==="step"){if(!settings.asrModel){settings.asrModel=true;saveSettings()}onStep("語音辨識中…");tick=setInterval(()=>onStep(`語音辨識中，已經 ${Math.round((Date.now()-t0)/1000)} 秒（一課約 1 到 3 分鐘）`),1000)}
     else if(m.type==="done"){stop();res(m)}
     else if(m.type==="error"){stop();try{w.terminate()}catch(x){}asrW=null;rej(new Error(m.msg))}};
   w.onerror=e=>{stop();try{w.terminate()}catch(x){}asrW=null;rej(new Error(e.message||"worker"))};
@@ -574,13 +574,21 @@ function viewAddMag(){
   $("#wbTog").onclick=()=>{$("#wbBox").hidden=false;$("#wbTog").hidden=true;$("#fWb").focus()};
   $("#fWb").oninput=()=>$("#fText").oninput();
   $("#fAsr").onchange=e=>{settings.asr=e.target.checked;saveSettings()};
-  $("#fGo").onclick=async()=>{
+  $("#fGo").onclick=async()=>{let lock=null;
+    try{try{lock=await navigator.wakeLock?.request("screen")}catch(e){}await createLesson()}
+    catch(e){toast("建立失敗："+String(e&&e.message||e).slice(0,60))}
+    finally{const o=$("#busyOv");if(o)o.remove();const b=$("#fGo");if(b)b.disabled=false;try{lock&&lock.release()}catch(e){}}};
+  const createLesson=async()=>{
     const pg=readPage();const sents=splitSentences(pg.article);const title=$("#fTitle").value.trim();
     // the recording opens with the title (and subtitle): give the aligner that line even when it isn't pasted
     const sub=($("#fSub")?.value||"").trim();
     if(title&&sents.length&&sents[0].p!==-1){const end=x=>/[.!?"”]$/.test(x)?x:x+".";sents.unshift({t:[title.replace(/\s*[-–—:(（]?\s*(day|part)\s*\d+\s*[)）]?\s*$/i,""),sub].filter(Boolean).map(end).join(" "),p:-1})}
     if(!st.audio){toast("先掃 QR code 或選音檔");return}if(!sents.length){toast("先貼上課文");return}if(!title){toast("請填標題");$("#fTitle").focus();return}
-    const btn=$("#fGo");btn.disabled=true;const msg=t=>{$("#fMsg").innerHTML=`<span class="anal">${mascot(44,"listen")}<span>${esc(t)}</span></span>`};
+    const btn=$("#fGo");btn.disabled=true;
+    const ov=document.createElement("div");ov.className="modal busy";ov.id="busyOv";ov.setAttribute("role","alertdialog");ov.setAttribute("aria-modal","true");ov.setAttribute("aria-live","polite");
+    ov.innerHTML=`<div class="sheet" style="align-items:center;text-align:center;gap:14px">${mascot(72,"listen")}<b style="font-size:19px">正在建立課程</b><div class="busybar"><i></i></div><span id="busyT" style="font-size:14px">準備中…</span><span class="small muted">請停在這個畫面，不要關掉 App、切換頁面或鎖螢幕。</span></div>`;
+    ov.addEventListener("click",e=>e.stopPropagation());document.body.appendChild(ov);
+    const msg=t=>{const e=$("#busyT");if(e)e.textContent=t};
     const id="l-"+uid();let audio=st.audio;
     if(st.local){await IDB.put(id,st.local);audio="idb:"+id}
     else if(st.gid&&st.audio===driveUrl(st.gid))audio="gdrive:"+st.gid;
@@ -680,7 +688,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.28${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.29${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});

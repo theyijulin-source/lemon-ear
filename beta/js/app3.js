@@ -666,6 +666,10 @@ function viewSettings(){
     <label class="field">中繼站網址<input type="url" id="sRelay" value="${esc(settings.relay||"")}" placeholder="https://lemon-ear-relay.你的名稱.workers.dev" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sRel">儲存並測試</button><span class="small" id="sRelMsg"></span></div>
    </div></details>
+   <details class="box fold" id="asrFold"><summary><b>語音辨識模型</b><span class="small muted" id="asrSz">查看中…</span></summary>
+   <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:10px">
+    <span class="small muted">「用語音辨識對時間」用的模型，存在這支手機的 Lemon Ear 資料裡，測試站和正式站共用。刪掉後課程不受影響，下次要用時會再問一次要不要下載。</span>
+    <div><button class="ghost" id="asrDel" disabled>刪除語音辨識模型</button></div></div></details>
    <details class="box fold fd"><summary><b>Google Drive 音檔</b><span class="small ${settings.driveKey&&settings.driveFolder?"okc":"muted"}">${settings.driveKey&&settings.driveFolder?"已設定":"未設定"}</span></summary>
    <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:10px">
     <span class="small muted">書本音檔放在自己的 Google Drive，資料夾設成「知道連結的任何人可檢視」，再填入你申請的 API 金鑰。金鑰只存在這台裝置。</span>
@@ -676,11 +680,17 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.27${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.28${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});
     toast("複製好了");setTimeout(()=>location.reload(),600)};
+  (async()=>{const el=$("#asrSz"),btn=$("#asrDel");let n=0;
+    try{if(await caches.has("transformers-cache")){const c=await caches.open("transformers-cache");for(const r of await c.keys()){const res=await c.match(r);const h=+res.headers.get("content-length");n+=h>0?h:(await res.blob()).size}}}catch(e){}
+    if(!el)return;el.textContent=n?`約 ${(n/1048576).toFixed(0)} MB`:"沒有下載";btn.disabled=!n;
+    btn.onclick=async()=>{if(!confirm(`刪除語音辨識模型（約 ${(n/1048576).toFixed(0)} MB）？課程不受影響。`))return;
+      try{if(asrW){asrW.terminate();asrW=null}await caches.delete("transformers-cache")}catch(e){}
+      settings.asrModel=false;saveSettings();el.textContent="沒有下載";btn.disabled=true;toast("語音辨識模型已刪除")}})();
   $("#sRel").onclick=async()=>{settings.relay=$("#sRelay").value.trim().replace(/\/+$/,"");saveSettings();const m=$("#sRelMsg");m.style.color="";
     if(!settings.relay){m.textContent="已清除";return}m.textContent="測試中…";
     if(await relayOk(settings.relay)){m.style.color="var(--green)";m.textContent="可以用！"}

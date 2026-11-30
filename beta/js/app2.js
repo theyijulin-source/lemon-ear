@@ -130,9 +130,45 @@ function mediaSession(l){
   }catch(e){}
 }
 
+/* tips and phrases marked in the article: a Usage Tip / Language Tip (note.head or note.match),
+   and every word entry made of more than one word (Focus on Phrases …). Each gets a highlight; tap opens its explanation. */
+function tipMatch(head){
+  const e=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/['’]/g,"['’]");
+  const PH=/^(?:[A-Z]\d?(?:-?(?:ed|ing))?|sb|sth|sb's|someone|something|one's|ving|v-ing|to-v|adj|adv|n|v|s|o|be|clause|pp|p\.p\.?)$/i;
+  const IRR={lay:"laid",catch:"caught",think:"thought",take:"took|taken",get:"got|gotten",give:"gave|given",make:"made",come:"came",go:"went|gone|goes",see:"saw|seen",run:"ran",find:"found",keep:"kept",hold:"held",bring:"brought",buy:"bought",fall:"fell|fallen",feel:"felt",leave:"left",lose:"lost",tell:"told",stand:"stood",break:"broke|broken",speak:"spoke|spoken",begin:"began|begun",do:"did|done|does",have:"has|had",be:"is|am|are|was|were|been"};
+  const first=t=>{const k=t.toLowerCase();if(/^(a|an|the|no|not|if|as|i|i'm|you|he|she|it|we|they)$/.test(k))return e(t);return "(?:"+e(t)+(/e$/.test(k)?"(?:s|d)?":"(?:s|es|ed|ing)?")+(/e$/.test(k)?"|"+e(t.slice(0,-1))+"ing":"")+(IRR[k]?"|"+IRR[k]:"")+")"};
+  return String(head||"").split(/\s+\/\s+|\s+or\s+/).map(v=>{
+    const parts=v.replace(/[+…⋯]|\.{2,}/g," … ").replace(/[()（）\[\]?!.,:;：，？！]/g," ").trim().split(/\s+/);const gs=[[]];let ph=false;
+    for(const t of parts){const alts=t.split("/").filter(x=>x&&!PH.test(x)&&/[a-z]/i.test(x));
+      if(t==="…"||!alts.length){ph=true;if(gs[gs.length-1].length)gs.push([]);continue}
+      gs[gs.length-1].push(alts.length>1?"(?:"+alts.map(e).join("|")+")":alts[0])}
+    const g=gs.filter(x=>x.length);if(!g.length)return "";
+    const body=g.map((x,gi)=>x.map((t,ti)=>gi===0&&ti===0&&!t.startsWith("(?:")?first(t):t.startsWith("(?:")?t:e(t)).join("[\\s,;:—–\"“”]+")).join("(?:\\W+[\\w'’-]+){0,10}?\\W+");
+    return (ph&&g.length===1&&g[0].length===1?"^[\"“‘]?(?:[A-Z][a-z]+:\\s*)?":"\\b")+body;
+  }).filter(Boolean).map(x=>x+"\\b").join("|");
+}
+function tipsOf(l){
+  const re=src=>{try{return src?new RegExp(src,"gi"):null}catch(e){return null}};
+  const out=[];
+  (l.notes||[]).forEach((n,i)=>{const r=re(n.match)||re(tipMatch(n.head));if(r)out.push({kind:"note",i,re:r})});
+  (l.words||[]).forEach((w,i)=>{if(!/\s/.test((w.w||"").trim()))return;const rs=[re(w.match),re(tipMatch(w.w))].filter(Boolean);if(rs.length)out.push({kind:"phr",i,res:rs})});
+  return out;
+}
+function tipRanges(t,it){const out=[];for(const r of it.res||[it.re]){r.lastIndex=0;let m;while((m=r.exec(t))){if(!m[0]){r.lastIndex++;continue}out.push([m.index,m.index+m[0].length])}if(out.length)break}return out}
+/* mark the word spans of the article that fall inside a tip or phrase */
+function markTips(root,l){
+  const list=tipsOf(l);root._tips=list;if(!list.length)return;
+  root.querySelectorAll(".sent").forEach(p=>{const t=l.sentences[+p.dataset.i].t;let off=0;const spans=[];
+    p.childNodes.forEach(n=>{const len=n.textContent.length;if(n.nodeType===1&&(n.dataset.g||n.dataset.w))spans.push([n,off,off+len]);off+=len});
+    list.forEach((it,k)=>{for(const [a,b] of tipRanges(t,it))for(const [n,s,e] of spans)if(s<b&&e>a&&n.dataset.tp==null){n.dataset.tp=k;n.classList.add("tp")}});
+  });
+}
+function sentWithTip(t,it){let out="",at=0;for(const [a,b] of tipRanges(t,it).sort((x,y)=>x[0]-y[0])){if(a<at)continue;out+=esc(t.slice(at,a))+"<b>"+esc(t.slice(a,b))+"</b>";at=b}return out+esc(t.slice(at))}
+function tipSentIdx(l,it){return l.sentences.findIndex(s=>tipRanges(s.t,it).length)}
+
 /* word popup */
 const tip=$("#tip");let tipEl=null;
-function hideTip(){tip.hidden=true;if(tipEl)tipEl.classList.remove("sel");tipEl=null}
+function hideTip(){tip.hidden=true;if(tipEl)tipEl.classList.remove("sel");$$(".tp.sel").forEach(x=>x.classList.remove("sel"));tipEl=null}
 function wordInfo(el){
   const gl=L.gloss||{};const wbI=el.dataset.wb!=null?+el.dataset.wb:-1;const wb=wbI>=0?L.words[wbI]:null;
   const surf=el.textContent;
@@ -165,6 +201,30 @@ async function showWord(el){
   paint();
   if(!w.zh){const z=await zhDict(w.surf);if(tipEl!==el)return;if(z){w.zh=z.zh;if(!w.ready||w.src==="dict")w.head=z.lemma;w.zhDict=true;if(!w.ready)w.src="dict";paint()}}
   if(!w.ready||!w.ipa){const d=await dict(w.surf);if(tipEl!==el)return;if(d){if(!w.ready){w.head=d.lemma||w.head;w.note=d.def}w.ipa=w.ipa||d.ipa;w.pos=w.pos||d.pos;w.ex=w.ex||d.ex}w.ready=true;paint()}
+}
+function noteHtml(n,it,sentIdx){
+  const s=L.sentences[sentIdx];
+  return `<div class="wd-h"><span class="tptag">${esc(n.title||"重點")}</span>${n.ai?AITAG:""}</div>
+  ${n.head?`<span class="en" style="font-size:18px;font-weight:700">${esc(n.head)}</span>`:""}
+  ${n.zh?`<span style="font-size:14px;line-height:1.6;white-space:pre-line">${esc(n.zh)}</span>`:""}
+  ${(n.exs&&n.exs.length?n.exs:n.ex?[{en:n.ex}]:[]).map(x=>`<span class="wd-ex">${esc(x.en)}${x.zh?`<br><span class="small muted" style="font-style:normal">${esc(x.zh)}</span>`:""}</span>`).join("")}
+  ${s?`<div class="src" style="font-size:14px"><button class="icon big" data-tclip aria-label="聽課文原句" style="width:30px;height:30px">${ICON.play}</button><span><span class="small muted" style="font-family:var(--sans)">課文原句</span><br>${sentWithTip(s.t,it)}</span></div>`:""}`;
+}
+function showTipNote(el){
+  hideTip();tipEl=el;const sent=el.closest(".sent");const sentIdx=+(sent?.dataset.i??-1);
+  const k=el.dataset.tp,it=($("#art")._tips||[])[+k];if(!it){showWord(el);return}
+  sent.querySelectorAll(`[data-tp="${k}"]`).forEach(x=>x.classList.add("sel"));
+  const look=`<button class="mini" data-lookword style="align-self:flex-start">查單字：${esc(el.textContent)}</button>`;
+  const panel=$("#panel");const wide=panel&&getComputedStyle(panel.parentNode).display!=="none";
+  const host=wide?panel:tip;
+  if(it.kind==="note"){host.innerHTML=noteHtml(L.notes[it.i],it,sentIdx)+look;
+    const tc=host.querySelector("[data-tclip]");if(tc)tc.onclick=e=>{e.stopPropagation();startAt(sentIdx,true)}}
+  else{const wb=L.words[it.i];const s=L.sentences[sentIdx];
+    const w={head:wb.w,surf:wb.w,pos:wb.pos,ipa:wb.ipa,zh:wb.zh,note:"",ex:wb.ex||"",wb:false,ready:true,src:wb.ai?"ai":"mag"};
+    host.innerHTML=`<div class="wd-h" style="margin-bottom:-4px"><span class="tptag">${esc(wb.tag||"片語")}</span></div>`+tipHtml(w,-1)+(s?`<div class="src" style="font-size:14px"><button class="icon big" data-tclip aria-label="聽課文原句" style="width:30px;height:30px">${ICON.play}</button><span><span class="small muted" style="font-family:var(--sans)">課文原句</span><br>${sentWithTip(s.t,it)}</span></div>`:"")+look;
+    bindTip(host,w,sentIdx);const tc=host.querySelector("[data-tclip]");if(tc)tc.onclick=e=>{e.stopPropagation();startAt(sentIdx,true)}}
+  host.querySelector("[data-lookword]").onclick=e=>{e.stopPropagation();$$(".tp.sel").forEach(x=>x.classList.remove("sel"));showWord(el)};
+  if(wide)tip.hidden=true;else placeTip(el);
 }
 function bindTip(root,w,sentIdx){
   const s=root.querySelector("[data-say]");if(s)s.onclick=e=>{e.stopPropagation();sayWord(L,w.head)};
@@ -218,6 +278,7 @@ function viewLesson(id,tab){
    <div class="article" id="art">${paras}</div>
    <p class="note">點句子從那句開始播・點單字看解說（播放中點單字，這句唸完會暫停）${matchMedia("(min-width:900px)").matches?"・空白鍵播放／暫停，← → 換句":""}</p></div>
    <aside class="lside"><div class="box" id="panel"><span class="small muted">點課文裡的單字，解說會出現在這裡。</span></div><div class="box" id="added" style="padding:16px;display:flex;flex-direction:column;gap:8px"></div></aside></div></div>`;
+  if(FEAT.tips)markTips($("#art"),L);
   if(saved.mode)$("#mode").value=saved.mode;if(saved.rate)$("#rate").value=saved.rate;
   const saveCtl=()=>sessionStorage.setItem("el.ctl",JSON.stringify({mode:$("#mode").value,rate:$("#rate").value}));
   renderAdded();loadLessonAudio(L);
@@ -236,9 +297,13 @@ function viewLesson(id,tab){
   $("#rptAll").onclick=()=>{settings.loopAll=!settings.loopAll;saveSettings();const b=$("#rptAll");b.setAttribute("aria-pressed",settings.loopAll);b.innerHTML=settings.loopAll?ICON.rep:ICON.rep1;toast(settings.loopAll?"全部循環播放":"整課播一次就停")};
   $("#blind").onclick=()=>{const v=$("#blind").getAttribute("aria-pressed")!=="true";$("#blind").setAttribute("aria-pressed",v);$("#art").classList.toggle("blind",v)};
   $("#trk").onclick=e=>{const r=e.currentTarget.getBoundingClientRect();const t=(e.clientX-r.left)/r.width*(L.duration||au.duration||0);let i=0;SS().forEach((s,k)=>{if(s.s<=t)i=k});startAt(i)};
-  $("#art").addEventListener("click",e=>{const w=e.target.closest("[data-g],[data-w]");if(w&&!$("#art").classList.contains("blind")){if(ENG.on&&!ENG.once)ENG.pauseAfter=true;showWord(w);return}const s=e.target.closest(".sent");if(s)startAt(+s.dataset.i)});
+  $("#art").addEventListener("click",e=>{const w=e.target.closest("[data-g],[data-w]");if(w&&!$("#art").classList.contains("blind")){if(ENG.on&&!ENG.once)ENG.pauseAfter=true;if(FEAT.tips&&w.dataset.tp!=null)showTipNote(w);else showWord(w);return}const s=e.target.closest(".sent");if(s)startAt(+s.dataset.i)});
   document.addEventListener("keydown",e=>{if(e.target.closest("input,textarea,select"))return;if(e.code==="Space"){e.preventDefault();$("#play").click()}else if(e.key==="ArrowLeft")$("#prev").click();else if(e.key==="ArrowRight")$("#next").click()},{signal:ac.signal});
   setPlayIcon();updateBar();
+  if(FEAT.tips){ // came from "在課文裡" on 今天的重點: go to that sentence and open the tip
+    let j=null;try{j=JSON.parse(sessionStorage.getItem("el.jump")||"null")}catch(e){}sessionStorage.removeItem("el.jump");
+    if(j&&j.id===L.id){const it=($("#art")._tips||[]).findIndex(x=>x.kind===j.kind&&x.i===j.i);const el=it>=0&&$(`#art [data-tp="${it}"]`);
+      if(el){markSent(+el.closest(".sent").dataset.i);setTimeout(()=>showTipNote(el),450)}}}
 }
 route(/^\/lesson\/([^/]+)\/(listen|explain|words|practice)$/,viewLesson,{full:true,nav:"home"});
 
@@ -258,7 +323,7 @@ async function viewExplain(ac){
     <button class="ghost" id="xBm" style="border-style:dashed;border-radius:12px;display:flex;justify-content:center;gap:6px;font-weight:700;color:var(--dark)">${ICON.bm}在這裡加書籤</button>
   </div>
   <h2 class="sec">我的書籤（點時間跳過去）</h2><div class="box list" id="bms"></div>`:`<div class="empty box" style="margin-top:14px">這課沒有講解音檔</div>`}
-  ${(L.notes||[]).length||words.length?`<h2 class="sec">邊聽邊看・今天的重點</h2><div class="box list" id="kws">${(L.notes||[]).map(n=>`<div class="kw" style="flex-direction:column;align-items:flex-start;gap:2px"><span class="small muted">${esc(n.title||"重點")}</span><span style="font-size:14px;font-weight:700">${esc(n.zh||"")}</span>${n.ex?`<span class="wd-ex">${esc(n.ex)}</span>`:""}</div>`).join("")}${words.map((w,i)=>kwRow(w,i)).join("")}</div>`:""}
+  ${(L.notes||[]).length||words.length?`<h2 class="sec">邊聽邊看・今天的重點</h2><div class="box list" id="kws">${(L.notes||[]).map((n,i)=>FEAT.tips?noteRow(n,i):`<div class="kw" style="flex-direction:column;align-items:flex-start;gap:2px"><span class="small muted">${esc(n.title||"重點")}</span><span style="font-size:14px;font-weight:700">${esc(n.zh||"")}</span>${n.ex?`<span class="wd-ex">${esc(n.ex)}</span>`:""}</div>`).join("")}${words.map((w,i)=>kwRow(w,i)).join("")}</div>`:""}
   <p class="note" style="margin-top:14px">鎖螢幕也能繼續聽・自動記住聽到哪裡</p></div>`;
   if(!L.explainAudio)return bindKw();
   const src=await audioSrc(L.explainAudio);
@@ -289,10 +354,14 @@ async function viewExplain(ac){
   if("mediaSession" in navigator){try{navigator.mediaSession.setActionHandler("play",()=>ex.play());navigator.mediaSession.setActionHandler("pause",()=>ex.pause());navigator.mediaSession.setActionHandler("seekbackward",()=>$("#xBack").click());navigator.mediaSession.setActionHandler("seekforward",()=>$("#xFwd").click())}catch(e){}}
   paint();bindKw();
 }
+function noteRow(n,i){const it=tipsOf(L).find(x=>x.kind==="note"&&x.i===i);const has=it&&tipSentIdx(L,it)>=0;
+  return `<div class="kw" style="flex-direction:column;align-items:flex-start;gap:3px"><span style="display:flex;gap:6px;align-items:center;width:100%"><span class="tptag">${esc(n.title||"重點")}</span>${n.ai?AITAG:""}<span style="flex:1"></span>${has?`<button class="mini" data-tjump="${i}">在課文裡 ▸</button>`:""}</span>
+  ${n.head?`<span class="en" style="font-weight:700">${esc(n.head)}</span>`:""}<span style="font-size:14px;${n.head?"":"font-weight:700;"}white-space:pre-line">${esc(n.zh||"")}</span>
+  ${(n.exs&&n.exs.length?n.exs:n.ex?[{en:n.ex}]:[]).map(x=>`<span class="wd-ex">${esc(x.en)}${x.zh?`<br><span class="small muted" style="font-style:normal">${esc(x.zh)}</span>`:""}</span>`).join("")}</div>`}
 function kwRow(w,i){const c=findCard(w.w);return `<div class="kw"><span style="flex:1;min-width:0"><span class="en">${esc(w.w)}</span>　<span style="font-size:13px">${esc(w.zh||"")}</span>${w.ai?" "+AITAG:""}</span>${c?`<span class="small okc">已加入</span>`:`<button class="mini" data-kadd="${i}">＋單字卡</button>`}</div>`}
 function sentOf(w){let re;try{re=new RegExp(w.match||("\\b"+w.w+"\\b"),"i")}catch(e){return -1}return L.sentences.findIndex(s=>re.test(s.t))}
 function cardFromWord(w){return addCard({w:w.w,pos:w.pos||"",ipa:w.ipa||"",zh:w.zh||"",def:"",ex:w.ex||"",tag:w.tag||"",levels:w.levels||[],src:w.ai?"ai":"mag",kind:"mag",lessonId:L.id,sent:sentOf(w),cat:L.category||"",from:L.title})}
-function bindKw(){const k=$("#kws");if(!k)return;k.onclick=e=>{const b=e.target.closest("[data-kadd]");if(!b)return;const w=L.words[+b.dataset.kadd];cardFromWord(w);toast(`已加入「${w.w}」`);b.outerHTML=`<span class="small okc">已加入</span>`}}
+function bindKw(){const k=$("#kws");if(!k)return;k.onclick=e=>{const j=e.target.closest("[data-tjump]");if(j){sessionStorage.setItem("el.jump",JSON.stringify({id:L.id,kind:"note",i:+j.dataset.tjump}));go(`#/lesson/${encodeURIComponent(L.id)}/listen`);return}const b=e.target.closest("[data-kadd]");if(!b)return;const w=L.words[+b.dataset.kadd];cardFromWord(w);toast(`已加入「${w.w}」`);b.outerHTML=`<span class="small okc">已加入</span>`}}
 
 /* words tab */
 function viewWords(ac){

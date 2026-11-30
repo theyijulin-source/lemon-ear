@@ -240,6 +240,7 @@ function actionSheet(title,acts){const ov=document.createElement("div");ov.class
   const f=ov.querySelector("[data-a]");if(f)f.focus()}
 function lessonMenu(l){actionSheet(l.title,[
   {label:"編輯",run:()=>go(`#/lesson/${encodeURIComponent(l.id)}/edit`)},
+  ...(l.source?[{label:"打開原始網頁 ↗",run:()=>window.open(l.source,"_blank","noopener")},{label:"重新抓取音檔和單字",run:async()=>{if(await syncLesson(l))render()}}]:[]),
   {label:"匯出這課",run:()=>exportLessons([l])},
   {label:"刪除這課",danger:true,run:()=>delLessons([l])}])}
 function monthMenu(cat,key,ls){actionSheet(`${cat}・${monthName(key)}（${ls.length} 課）`,[

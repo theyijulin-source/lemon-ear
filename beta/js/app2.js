@@ -184,7 +184,7 @@ function renderAdded(){const el=$("#added");if(!el||!L)return;const cs=cards.fil
 /* views */
 function lessonHeader(l,tab,extra=""){
   const T=[["listen","聽讀"],["explain","講解"],["words","單字"],["practice","練習"]].filter(([k])=>k!=="explain"||l.explainAudio||(l.notes||[]).length);
-  return `<div class="lhead"><div class="ttl"><a class="back" href="#/" aria-label="返回課程庫">${ICON.back}</a><div style="flex:1;min-width:0;display:flex;flex-direction:column"><span class="en">${esc(l.title)}</span><span class="small muted">${esc(l.category||"")}${l.date?"・"+l.date.replace(/-/g,"/"):""}</span></div><a class="icon" href="#/lesson/${encodeURIComponent(l.id)}/edit" aria-label="編輯課程" title="編輯課程">${ICON.edit}</a></div>
+  return `<div class="lhead"><div class="ttl"><a class="back" href="#/" aria-label="返回課程庫">${ICON.back}</a><div style="flex:1;min-width:0;display:flex;flex-direction:column"><span class="en">${esc(l.title)}</span><span class="small muted">${esc(l.category||"")}${l.date?"・"+l.date.replace(/-/g,"/"):""}</span></div>${/^https:\/\//.test(l.source||"")?`<a class="icon" href="${esc(l.source)}" target="_blank" rel="noopener" aria-label="打開原始網頁" title="打開原始網頁"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a>`:""}<a class="icon" href="#/lesson/${encodeURIComponent(l.id)}/edit" aria-label="編輯課程" title="編輯課程">${ICON.edit}</a></div>
   <nav class="seg" aria-label="課程內容">${T.map(([k,n])=>`<a href="#/lesson/${encodeURIComponent(l.id)}/${k}" class="${k===tab?"on":""}" ${k===tab?'aria-current="page"':""}>${n}</a>`).join("")}</nav>${extra}</div>`;
 }
 function viewLesson(id,tab){
@@ -419,9 +419,14 @@ function viewEdit(id){
     if(tab==="basic"){b.innerHTML=`<div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px">
       <label class="field">標題<input id="eTitle" value="${esc(D.title||"")}"></label>
       <label class="field">分類<select id="eCat">${cats().map(c=>`<option ${c===D.category?"selected":""}>${esc(c)}</option>`).join("")}<option value="__new">＋ 新增分類</option></select></label>
-      <div style="display:flex;gap:8px"><label class="field" style="flex:1">期數<input type="month" id="eIssue" value="${esc(D.issue||"")}"></label><label class="field" style="flex:1">日期<input type="date" id="eDate" value="${esc(D.date||"")}"></label></div></div>
+      <div style="display:flex;gap:8px"><label class="field" style="flex:1">期數<input type="month" id="eIssue" value="${esc(D.issue||"")}"></label><label class="field" style="flex:1">日期<input type="date" id="eDate" value="${esc(D.date||"")}"></label></div>
+      <label class="field">原始網頁（QR code 網址）<input type="url" id="eSrc" value="${esc(D.source||"")}" placeholder="https://…" autocapitalize="off" spellcheck="false"></label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="mini" id="eOpen" target="_blank" rel="noopener" ${/^https:\/\//.test(D.source||"")?`href="${esc(D.source)}"`:'aria-disabled="true" style="opacity:.5;pointer-events:none"'}>打開原始網頁 ↗</a><button class="mini" id="eSync">重新抓取音檔和單字</button></div>
+      <span class="small muted">重新抓取會更新音檔網址；常春藤的課也會更新單字的例句、原音和分級標籤。課文、時間和你改過的中文不會動。</span></div>
       <p class="note">要改練習題或註解，到「進階」直接改。</p>`;
       $("#eTitle").oninput=e=>{D.title=e.target.value;dirty=true};
+      $("#eSrc").onchange=e=>{D.source=e.target.value.trim();dirty=true;draw()};
+      $("#eSync").onclick=async()=>{if(dirty){toast("請先按「儲存」，再重新抓取");return}const l=lessons.find(x=>x.id===id);if(l&&await syncLesson(l))render()};
       $("#eIssue").onchange=e=>{D.issue=e.target.value;dirty=true};$("#eDate").onchange=e=>{D.date=e.target.value;dirty=true};
       $("#eCat").onchange=e=>{let v=e.target.value;if(v==="__new"){v=(prompt("新分類的名稱")||"").trim();if(!v){e.target.value=D.category;return}if(!settings.categories.includes(v)){settings.categories.push(v);saveSettings()}}D.category=v;dirty=true;draw()};
     }else if(tab==="sent"){

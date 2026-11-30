@@ -447,6 +447,34 @@ function ivyParse(html){
   const paras=rc?[...rc.querySelectorAll("p")].map(T).filter(t=>!/[\u3400-\u9fff]/.test(t)&&(t.match(/[A-Za-z]{2,}/g)||[]).length>=3&&!/__\d+__/.test(t)):[];
   return {words,paras};
 }
+/* re-read a lesson's magazine page (its QR address) and refresh what comes from the site:
+   audio links, and for Ivy the words' examples, audio and level tags. Text, timing and the user's own edits stay. */
+async function syncLesson(l){
+  if(!l||!/^https:\/\//.test(l.source||"")){toast("這課沒有原始網址，可以到「編輯 → 基本資料」貼上 QR 網址");return false}
+  if(!relayBase()&&!await askRelay())return false;
+  const ov=document.createElement("div");ov.className="modal busy";ov.setAttribute("role","alertdialog");ov.setAttribute("aria-modal","true");
+  ov.innerHTML=`<div class="sheet" style="align-items:center;text-align:center;gap:12px">${mascot(60,"listen")}<b>重新抓取中…</b><span class="small muted">從原始網頁讀音檔和單字</span></div>`;document.body.appendChild(ov);
+  try{
+    const j=await relayPage(l.source);const did=[];
+    const a=(j.audio||[])[0],x=(j.explain||[])[0];
+    if(a&&!/^(idb|gdrive):/.test(l.audio||"")&&a!==l.audio){l.audio=a;did.push("朗讀音檔")}
+    if(x&&x!==l.explainAudio&&(isIvy(new URL(l.source).hostname)||await probe(relayAudio(x),15000))){l.explainAudio=x;did.push("講解音檔")}
+    if(isIvy(new URL(l.source).hostname)&&j.html){
+      const fresh=ivyParse(j.html).words;l.words=l.words||[];let up=0,add=0;
+      for(const f of fresh){const w=l.words.find(y=>(y.w||"").toLowerCase()===f.w.toLowerCase());
+        if(!w){l.words.push(f);add++;continue}
+        const before=JSON.stringify(w);
+        for(const k of ["pos","ipa","wAudio","more","levels","match"])if(f[k]!=null&&(Array.isArray(f[k])?f[k].length:f[k]!==""))w[k]=f[k];
+        if(!w.zh)w.zh=f.zh;
+        if(!w.ex||w.ex===f.ex){w.ex=f.ex;w.exZh=w.exZh||f.exZh;if(f.exAudio)w.exAudio=f.exAudio}
+        if(JSON.stringify(w)!==before)up++}
+      if(up)did.push(`${up} 個單字`);if(add)did.push(`新增 ${add} 個單字`)}
+    if(!j.html&&isIvy(new URL(l.source).hostname))did.push("（中繼站是舊版，單字沒有更新）");
+    l.synced=new Date().toISOString();saveLessons();
+    toast(did.length?`已更新：${did.join("、")}`:"已經是最新的，沒有要更新的地方");return true}
+  catch(e){toast("重新抓取失敗："+String(e.message||e));return false}
+  finally{ov.remove()}
+}
 /* "peel away... / peel... away" -> one pattern that finds either form in the article */
 function ivyMatch(head){
   const e=s=>s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
@@ -704,7 +732,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.34${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.35${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});

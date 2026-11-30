@@ -657,16 +657,9 @@ function viewSettings(){
    <div class="warn">${ICON.shield}<span>課程、單字卡和學習進度只存在這台裝置。刪掉 App 或清除瀏覽器資料會一起消失，請定期備份。${/iPhone|iPad/.test(navigator.userAgent)&&!navigator.standalone?"<br>iPhone 建議用 Safari 的「分享 → 加入主畫面」，資料比較不會被系統清掉。":""}</span></div>
    <h2 class="sec">介面風格</h2>
    <div class="sw" role="group" aria-label="介面風格">${Object.entries(THEMES).map(([k,t])=>`<button data-theme="${k}" aria-pressed="${settings.theme===k}" style="background:${t.v[1]};color:${t.v[10]}"><span class="pv" style="background:${t.v[0]}"><i style="background:${t.v[14]}"></i><u style="background:${t.v[4]}"></u></span>${t.name}</button>`).join("")}</div>
-   <h2 class="sec">課程</h2>
+   <h2 class="sec">課程檔案</h2>
    <div class="box list">
-    <button class="srow" id="sImp"><span class="t"><b>匯入課程檔</b><span>選 Claude 整理好的課程檔（.json），可以一次選很多個</span></span></button>
-    <div class="srow"><span class="t"><b>匯出一課給 Claude 補內容</b><span>補單字解說、練習題、精修每句時間</span></span></div>
-    <div style="padding:0 14px 14px;display:flex;gap:8px"><select id="sExpL" aria-label="選一課" style="flex:1;min-width:0;border:1px solid var(--line);border-radius:10px;background:var(--paper);padding:8px">${lessons.map(l=>`<option value="${esc(l.id)}">${esc(l.title)}</option>`).join("")||"<option value=''>還沒有課程</option>"}</select><button class="mini" id="sExp">匯出</button><button class="mini" id="sDel" style="color:var(--err)">刪除</button></div>
-   </div>
-   <h2 class="sec">備份</h2>
-   <div class="box list">
-    <div class="srow"><span class="t"><b>匯出全部資料</b><span style="${old?"color:var(--err)":""}">${lb?`上次備份：${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><button class="btn" id="sBak">備份</button></div>
-    <button class="srow" id="sRes"><span class="t"><b>從備份還原</b><span>換手機、或手機和電腦之間搬資料時用</span></span></button>
+    <a class="srow" href="#/files" style="text-decoration:none;color:inherit"><span class="t"><b>匯入、匯出、備份</b><span style="${old?"color:var(--err)":""}">${lessons.length} 課・${lb?`上次備份 ${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><span aria-hidden="true" style="font-size:20px;color:var(--muted)">›</span></a>
    </div>
    <details class="box fold"><summary><b>中繼站</b><span class="small ${settings.relay?"okc":"muted"}">${settings.relay?"已設定":"未設定"}</span></summary>
    <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:10px">
@@ -688,7 +681,7 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.29${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.30${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});
@@ -709,16 +702,52 @@ function viewSettings(){
     try{const fs=await driveList(id);const n=fs.filter(f=>!f.mimeType.endsWith("folder")).length,d=fs.length-n;m.style.color="var(--green)";m.textContent=`可以用！看到 ${n} 個音檔${d?`、${d} 個子資料夾`:""}`}
     catch(e){m.style.color="var(--err)";m.textContent=driveErr(e)}};
   $$("[data-theme]").forEach(b=>b.onclick=()=>{settings.theme=b.dataset.theme;saveSettings();applyTheme();$$("[data-theme]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
-  $("#sImp").onclick=importLessons;
-  $("#sExp").onclick=()=>{const l=lessons.find(x=>x.id===$("#sExpL").value);if(l)exportLesson(l)};
-  $("#sDel").onclick=async()=>{const l=lessons.find(x=>x.id===$("#sExpL").value);if(!l)return;const n=cards.filter(c=>c.lessonId===l.id).length;
-    if(!confirm(`刪除「${l.title}」？\n這課的進度和書籤會一起刪掉${n?`（從這課加入的 ${n} 張單字卡會保留）`:""}。刪了不能復原。`))return;
-    lessons=lessons.filter(x=>x!==l);delete prog[l.id];saveLessons();saveProg();if(l.audio.startsWith("idb:"))IDB.del(l.audio.slice(4));toast("刪掉了");viewSettings()};
-  $("#sBak").onclick=async()=>{if(await doBackup())setTimeout(viewSettings,300)};
-  $("#sRes").onclick=async()=>{const [f]=await pickFiles(".json,application/json");if(!f)return;try{await restoreBackup(JSON.parse(await f.text()))}catch(e){toast("讀不懂這個檔案")}};
   const setN=v=>{settings.newPerDay=Math.max(0,Math.min(50,v));saveSettings();$("#nVal").textContent=settings.newPerDay};
   $("#nMinus").onclick=()=>setN(settings.newPerDay-1);$("#nPlus").onclick=()=>setN(settings.newPerDay+1);
 }
+/* ========== lesson files: import, pick lessons to export or delete, backup ========== */
+function viewFiles(){
+  const sel=new Set();const lb=settings.lastBackup;const old=!lb||daysBetween(lb.slice(0,10),today())>7;
+  const G=groupLessons([...lessons].sort((a,b)=>(b.date||"").localeCompare(a.date||"")));
+  const ck=(attr,label)=>`<input type="checkbox" ${attr} aria-label="${esc(label)}">`;
+  V().innerHTML=`<div class="wrap" style="max-width:640px"><header class="page-h" style="flex-direction:row;align-items:center;gap:8px"><a class="back" href="#/settings" aria-label="返回設定">${ICON.back}</a><h1 style="flex:1">課程檔案</h1></header>
+   <p class="small muted" style="margin:0 2px 4px">匯出時會跳出手機的分享選單，可以存到「檔案」、Google 雲端硬碟、LINE 或 AirDrop，存哪裡由你選。</p>
+   <h2 class="sec">匯入</h2>
+   <div class="box list"><button class="srow" id="fImp"><span class="t"><b>匯入課程檔</b><span>可以一次選很多個，或選整個月的檔。也能從「檔案」App 裡的雲端硬碟選。</span></span><span aria-hidden="true" style="font-size:20px;color:var(--muted)">›</span></button></div>
+   <h2 class="sec" style="display:flex;align-items:center"><span style="flex:1">匯出或刪除</span>${lessons.length?`<button class="mini" id="fAll">全選</button>`:""}</h2>
+   ${lessons.length?`<div class="box" id="fTree" style="padding:6px 0">${G.map((g,gi)=>`<div class="ft-cat"><label class="ft-row ft-c">${ck(`data-c="${gi}"`,g.cat)}<b>${esc(g.cat)}</b><span class="small muted">${g.months.reduce((n,m)=>n+m.lessons.length,0)} 課</span></label>
+      ${g.months.map((m,mi)=>`<div class="ft-m"><div class="ft-row ft-mh">${ck(`data-m="${gi}.${mi}"`,monthName(m.key))}<button class="ft-open" data-open="${gi}.${mi}" aria-expanded="false"><span>📁 ${esc(monthName(m.key))}</span><span class="small muted">${m.lessons.length} 課</span><i aria-hidden="true"></i></button></div>
+        <div class="ft-ls" id="ftl-${gi}-${mi}" hidden>${m.lessons.map(l=>`<label class="ft-row ft-l">${ck(`data-l="${esc(l.id)}" data-gm="${gi}.${mi}"`,l.title)}<span class="en" style="flex:1;min-width:0">${esc(l.title)}</span><span class="small muted">${esc((l.date||"").slice(5).replace("-","/"))}</span></label>`).join("")}</div></div>`).join("")}</div>`).join("")}</div>`
+     :`<div class="empty box">還沒有課程</div>`}
+   <h2 class="sec">備份全部資料</h2>
+   <div class="box list">
+    <div class="srow"><span class="t"><b>備份</b><span style="${old?"color:var(--err)":""}">課程、單字卡、進度和設定一起存成一個檔。${lb?`上次備份：${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><button class="btn" id="fBak">備份</button></div>
+    <button class="srow" id="fRes"><span class="t"><b>從備份還原</b><span>換手機、或手機和電腦之間搬資料時用</span></span></button>
+   </div><div style="height:90px"></div></div>
+   <div class="fbar" id="fBar" hidden><span id="fN" style="flex:1"></span><button class="ghost danger" id="fDel">刪除</button><button class="btn" id="fExp">匯出</button></div>`;
+  const all=()=>$$("#fTree [data-l]");
+  const sync=()=>{
+    $$("#fTree [data-m]").forEach(b=>{const xs=$$(`#fTree [data-gm="${b.dataset.m}"]`);const n=xs.filter(x=>x.checked).length;b.checked=n===xs.length&&n>0;b.indeterminate=n>0&&n<xs.length});
+    $$("#fTree [data-c]").forEach(b=>{const xs=$$(`#fTree [data-gm^="${b.dataset.c}."]`);const n=xs.filter(x=>x.checked).length;b.checked=n===xs.length&&n>0;b.indeterminate=n>0&&n<xs.length});
+    sel.clear();all().forEach(x=>{if(x.checked)sel.add(x.dataset.l)});
+    $("#fBar").hidden=!sel.size;$("#fN").textContent=`已選 ${sel.size} 課`;const fa=$("#fAll");if(fa)fa.textContent=sel.size===all().length?"全不選":"全選"};
+  const tree=$("#fTree");
+  if(tree)tree.addEventListener("change",e=>{const t=e.target;
+    if(t.dataset.m)$$(`#fTree [data-gm="${t.dataset.m}"]`).forEach(x=>x.checked=t.checked);
+    if(t.dataset.c)$$(`#fTree [data-gm^="${t.dataset.c}."]`).forEach(x=>x.checked=t.checked);sync()});
+  if(tree)tree.addEventListener("click",e=>{const b=e.target.closest("[data-open]");if(!b)return;const box=$("#ftl-"+b.dataset.open.replace(".","-"));box.hidden=!box.hidden;b.setAttribute("aria-expanded",!box.hidden)});
+  const fa=$("#fAll");if(fa)fa.onclick=()=>{const on=sel.size!==all().length;all().forEach(x=>x.checked=on);sync()};
+  const picked=()=>lessons.filter(l=>sel.has(l.id));
+  const label=()=>{const ls=picked();const ks=new Set(ls.map(l=>(l.category||"其他")+"-"+(monthKey(l)||"其他")));
+    if(ks.size===1){const[k]=ks;const[c,m]=[ls[0].category||"其他",monthKey(ls[0])||"其他"];const whole=lessons.filter(l=>(l.category||"其他")===c&&monthKey(l)===monthKey(ls[0])).length===ls.length;return whole?`${c}-${m}`:`${c}-${m}-${ls.length}課`}
+    return ls.length===lessons.length?`全部課程-${today()}`:`${ls.length}課-${today()}`};
+  $("#fExp").onclick=()=>exportLessons(picked(),label());
+  $("#fDel").onclick=()=>{if(delLessons(picked()))go("#/files")};
+  $("#fImp").onclick=importLessons;
+  $("#fBak").onclick=async()=>{if(await doBackup())setTimeout(viewFiles,300)};
+  $("#fRes").onclick=async()=>{const [f]=await pickFiles(".json,application/json");if(!f)return;try{await restoreBackup(JSON.parse(await f.text()))}catch(e){toast("讀不懂這個檔案")}};
+}
+route(/^\/files$/,viewFiles,{nav:"settings"});
 route(/^\/settings$/,viewSettings,{nav:"settings"});
 
 /* ========== start ========== */

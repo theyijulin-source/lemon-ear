@@ -223,10 +223,32 @@ const V=()=>$("#view");
 let homeFilter="全部";
 function lessonBadge(l){const p=prog[l.id]||{};if(p.exPos>30&&!p.exDone)return `<span class="small muted">講解聽到 ${fmt(p.exPos)}</span>`;if(p.listened)return `<span class="small okc">✓ 聽過</span>`;return `<span class="tag">新課</span>`}
 function lessonItem(l){const[y,m,d]=(l.date||"").split("-");
-  return `<div class="box"><a class="lsn" href="#/lesson/${encodeURIComponent(l.id)}/listen">
+  return `<div class="box lrow"><a class="lsn" href="#/lesson/${encodeURIComponent(l.id)}/listen">
   <div class="d"><div class="small muted">${m?+m+" 月":""}</div><b>${d?+d:""}</b></div>
   <div class="t"><span class="en">${esc(l.title)}</span><span class="small muted">${esc(l.category||"")}${l.duration?"・"+fmt(l.duration):""}</span></div>
-  ${lessonBadge(l)}</a></div>`}
+  ${lessonBadge(l)}</a><button class="more" data-more="${esc(l.id)}" aria-label="更多：${esc(l.title)}">⋯</button></div>`}
+/* month folders on the home page: key = category|yyyy-mm */
+const monthKey=l=>{const[y,m]=(l.issue||l.date||"").split("-");return y&&m?`${y}-${m.padStart(2,"0")}`:""};
+const monthName=k=>{if(!k)return "未分月份";const[y,m]=k.split("-");return `${y} 年 ${+m} 月`};
+function groupLessons(ls){const cats={};ls.forEach(l=>{const c=l.category||"其他",k=monthKey(l);((cats[c]=cats[c]||{})[k]=cats[c][k]||[]).push(l)});
+  return Object.entries(cats).map(([c,ms])=>({cat:c,months:Object.entries(ms).sort((a,b)=>b[0].localeCompare(a[0])).map(([k,arr])=>({key:k,lessons:arr}))}))}
+/* a small menu that slides up from the bottom */
+function actionSheet(title,acts){const ov=document.createElement("div");ov.className="modal sheetm";ov.setAttribute("role","dialog");ov.setAttribute("aria-modal","true");
+  ov.innerHTML=`<div class="sheet"><b style="font-size:15px">${esc(title)}</b>${acts.map((a,i)=>`<button class="${a.danger?"ghost danger":"ghost"}" data-a="${i}">${esc(a.label)}</button>`).join("")}<button class="mini" data-a="x" style="align-self:center">取消</button></div>`;
+  document.body.appendChild(ov);const end=()=>ov.remove();
+  ov.onclick=e=>{const b=e.target.closest("[data-a]");if(e.target===ov||b&&b.dataset.a==="x"){end();return}if(b){end();acts[+b.dataset.a].run()}};
+  const f=ov.querySelector("[data-a]");if(f)f.focus()}
+function lessonMenu(l){actionSheet(l.title,[
+  {label:"編輯",run:()=>go(`#/lesson/${encodeURIComponent(l.id)}/edit`)},
+  {label:"匯出這課",run:()=>exportLessons([l])},
+  {label:"刪除這課",danger:true,run:()=>delLessons([l])}])}
+function monthMenu(cat,key,ls){actionSheet(`${cat}・${monthName(key)}（${ls.length} 課）`,[
+  {label:"匯出整個月（一個檔）",run:()=>exportLessons(ls,`${cat}-${key||"其他"}`)},
+  {label:"刪除整個月",danger:true,run:()=>delLessons(ls)}])}
+function delLessons(ls){if(!ls.length)return false;const n=cards.filter(c=>ls.some(l=>l.id===c.lessonId)).length;
+  if(!confirm(`刪除${ls.length>1?` ${ls.length} 課`:`「${ls[0].title}」`}？\n進度和書籤會一起刪掉${n?`（從這些課加入的 ${n} 張單字卡會保留）`:""}。刪了不能復原，建議先匯出或備份。`))return false;
+  const ids=new Set(ls.map(l=>l.id));lessons=lessons.filter(x=>!ids.has(x.id));ls.forEach(l=>{delete prog[l.id];if((l.audio||"").startsWith("idb:"))IDB.del(l.audio.slice(4))});
+  saveLessons();saveProg();toast(`刪掉了 ${ls.length} 課`);render();return true}
 function weekHtml(){const t=new Date();const dow=(t.getDay()+6)%7;let h="";let days=0,words=0;
   for(let i=0;i<7;i++){const d=new Date(t);d.setDate(t.getDate()-dow+i);const k=dstr(d);const o=actLog[k];const on=o&&(o.listened||o.reviewed);if(on)days++;if(o)words+=o.newLearned||0;h+=`<div><i class="${on?"on":""}"></i>${"一二三四五六日"[i]}</div>`}
   return {h,days,words}}
@@ -239,8 +261,10 @@ function viewHome(){
   const todayCard=`<div class="box today ${"mob"}"><div class="ic">${ICON.cards}</div><div style="flex:1;display:flex;flex-direction:column"><b style="font-size:16px">${due?`今天要複習 ${due} 張單字卡`:"今天沒有到期的卡片"}</b><span class="small muted">${nw?`另有 ${nw} 個新字可以學`:cards.length?"做得很好！":"在課文裡點單字就能加入"}</span></div>${q.length?`<a class="btn" href="#/review">開始</a>`:""}</div>`;
   let list="";
   const ls=lessons.filter(l=>homeFilter==="全部"||l.category===homeFilter).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.title<a.title?-1:1));
-  const groups={};ls.forEach(l=>{const[y,m]=(l.issue||l.date||"").split("-");const k=(l.category||"其他")+(y?`・${y} 年 ${+m} 月`:"");(groups[k]=groups[k]||[]).push(l)});
-  for(const[k,arr]of Object.entries(groups))list+=`<h2 class="sec">${esc(k)}</h2><div class="lsgrid">${arr.map(lessonItem).join("")}</div>`;
+  const open=settings.openMonths||{};let first=true;
+  for(const g of groupLessons(ls)){list+=`<h2 class="sec">${esc(g.cat)}</h2>`;
+    for(const m of g.months){const id=g.cat+"|"+m.key;const isOpen=id in open?open[id]:first;first=false;const done=m.lessons.filter(l=>(prog[l.id]||{}).listened).length;
+      list+=`<details class="mfold" data-mk="${esc(id)}" ${isOpen?"open":""}><summary><span class="fi" aria-hidden="true">📁</span><b>${esc(monthName(m.key))}</b><span class="small muted">${m.lessons.length} 課${done?`・聽過 ${done}`:""}</span><button class="more" data-mmore="${esc(id)}" aria-label="這個月的選項">⋯</button></summary><div class="lsgrid">${m.lessons.map(lessonItem).join("")}</div></details>`}}
   const bookList=books.filter(b=>homeFilter==="全部"||homeFilter===b);
   if(bookList.length)list+=`<h2 class="sec">書本單字</h2><div class="lsgrid">${bookList.map(b=>{const cs=cards.filter(c=>c.kind==="book"&&c.book===b);const units=[...new Set(cs.map(c=>c.unit).filter(Boolean))];return `<div class="box"><a class="lsn" href="#/cards/${encodeURIComponent(b)}"><div class="d"><b>📘</b></div><div class="t"><span style="font-size:16px;font-weight:700">${esc(b)}</span><span class="small muted">${units.length?units.length+" 個章節・":""}${cs.length} 張卡</span></div></a></div>`}).join("")}</div>`;
   if(!lessons.length&&!books.length)list=`<div class="empty box" style="margin-top:12px">${mascot(96,"hi")}<b style="color:var(--text);font-size:16px">還沒有課程，加第一課吧！</b><span>匯入 Claude 整理好的課程檔，或自己新增一課。</span><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="btn" id="hImp">匯入課程檔</button><a class="ghost" href="#/add" style="text-decoration:none">新增課程</a></div></div>`;
@@ -259,6 +283,9 @@ function viewHome(){
   </aside></div></div>
   <a class="btn fab" href="#/add">＋ 新增課程</a>`;
   $$("[data-f]").forEach(b=>b.onclick=()=>{homeFilter=b.dataset.f;viewHome()});
+  $$("details.mfold").forEach(d=>d.addEventListener("toggle",()=>{settings.openMonths=Object.assign(settings.openMonths||{},{[d.dataset.mk]:d.open});saveSettings()}));
+  $$("[data-more]").forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();const l=lessons.find(x=>x.id===b.dataset.more);if(l)lessonMenu(l)});
+  $$("[data-mmore]").forEach(b=>b.onclick=e=>{e.preventDefault();e.stopPropagation();const[c,k]=b.dataset.mmore.split("|");monthMenu(c,k,lessons.filter(l=>(l.category||"其他")===c&&monthKey(l)===k))});
   const hi=$("#hImp");if(hi)hi.onclick=importLessons;
   const bn=$("#bkNow");if(bn)bn.onclick=async()=>{if(await doBackup())viewHome()};
   const bl=$("#bkLater");if(bl)bl.onclick=()=>{settings.backupSnooze=today();saveSettings();$("#bkWarn").remove()};
@@ -269,16 +296,29 @@ route(/^\/$/,viewHome,{nav:"home"});
 function validLesson(o){return o&&Array.isArray(o.sentences)&&o.sentences.length&&o.title}
 async function importLessons(){
   const files=await pickFiles(".json,application/json",true);if(!files.length)return;
-  let n=0,bad=0;
+  let n=0,bad=0,upd=0;
   for(const f of files){try{const o=JSON.parse(await f.text());
     if(o.format==="english-listening-backup"){await restoreBackup(o);continue}
-    const arr=Array.isArray(o)?o:[o];
-    for(const l of arr){if(!validLesson(l)){bad++;continue}if(!l.id)l.id=uid();const i=lessons.findIndex(x=>x.id===l.id);if(i>=0)lessons[i]=l;else lessons.push(l);if(l.category&&!settings.categories.includes(l.category))settings.categories.push(l.category);n++}
+    const arr=o.format==="english-listening-bundle"?o.lessons||[]:Array.isArray(o)?o:[o];
+    for(const l of arr){if(!validLesson(l)){bad++;continue}if(!l.id)l.id=uid();delete l.myCards;const i=lessons.findIndex(x=>x.id===l.id);if(i>=0){lessons[i]=l;upd++}else lessons.push(l);if(l.category&&!settings.categories.includes(l.category))settings.categories.push(l.category);n++}
   }catch(e){bad++}}
   saveLessons();saveSettings();
-  toast(n?`匯入了 ${n} 課${bad?`，${bad} 個檔案看不懂`:""}`:"這個檔案不是課程檔");
+  toast(n?`匯入了 ${n} 課${upd?`（其中 ${upd} 課是更新舊的）`:""}${bad?`，${bad} 個看不懂`:""}`:"這個檔案不是課程檔");
   render();
 }
+/* hand a file to the phone's share sheet (Files, Google Drive, LINE, AirDrop…); download it elsewhere */
+async function shareFile(name,text,title){
+  try{const f=new File([text],name,{type:"application/json"});
+    if(navigator.canShare&&navigator.canShare({files:[f]})&&/iPhone|iPad|Android/i.test(navigator.userAgent)){await navigator.share({files:[f],title});return true}}
+  catch(e){if(e&&e.name==="AbortError")return false}
+  download(name,JSON.parse(text));return true}
+const packLesson=l=>Object.assign({},l,{format:"english-listening-lesson",version:1,myCards:cards.filter(c=>c.lessonId===l.id).map(c=>c.w)});
+const safeName=t=>String(t||"").replace(/[^\w一-鿿-]+/g,"-").replace(/^-+|-+$/g,"").slice(0,50);
+async function exportLessons(ls,label){if(!ls.length)return;
+  if(ls.length===1){const l=ls[0];const ok=await shareFile(`lesson-${l.date||""}-${safeName(l.title)}.json`,JSON.stringify(packLesson(l),null,1),l.title);if(ok)toast("匯出好了");return}
+  const name=`lemon-ear-${safeName(label||"lessons-"+today())}.json`;
+  const ok=await shareFile(name,JSON.stringify({format:"english-listening-bundle",version:1,at:new Date().toISOString(),title:label||"",lessons:ls.map(packLesson)},null,1),label||"Lemon Ear 課程");
+  if(ok)toast(`匯出了 ${ls.length} 課（一個檔）`)}
 function exportLesson(l){const o=Object.assign({},l,{format:"english-listening-lesson",version:1,myCards:cards.filter(c=>c.lessonId===l.id).map(c=>c.w)});download(`lesson-${(l.date||"")}-${l.title.replace(/[^\w一-鿿-]+/g,"-").slice(0,40)}.json`,o)}
 /* Backup: on phones, open the share sheet so the file can go to Files / iCloud; elsewhere, download it. */
 async function doBackup(){

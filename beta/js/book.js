@@ -121,7 +121,7 @@ function cardFlow(opts){
   const ac=new AbortController();cleanup=()=>{ac.abort();bkStopClip();try{stopEngine()}catch(e){}};
   const draw=()=>{
     const it=q[0];if(!it){ac.abort();opts.onDone(st);return}
-    const isNew=!!it.nw;const c=isNew?null:cards.find(x=>x.id===it.c);
+    const isNew=!!it.nw,learn=!!it.learn;const c=isNew?null:cards.find(x=>x.id===it.c);if(learn)shown=true;
     if(!isNew&&!c){q.shift();draw();return}
     const book=isNew||c.kind==="book";const day=isNew?it.nw.day:c.bk&&c.bk.day;const w=isNew?it.nw.w:book?bkWordOf(c):null;
     const l=!book&&c.lessonId?lessons.find(x=>x.id===c.lessonId):null;
@@ -129,18 +129,19 @@ function cardFlow(opts){
     const word=isNew?w.w:c.w;const pct=total?Math.round(done/total*100):0;
     const info=book?`${BK.name}・Day ${day}${w?`・${w.part==="56"?"● Part 5/6":"○ Part 7"}${stars(w.star)}`:""}`:`${c.cat?c.cat+"・":""}${c.from||"雜誌"}`;
     V().innerHTML=`<div class="wrap rv">
-     <div class="topbar"><a class="back" href="${opts.back||"#/book"}" aria-label="結束">${ICON.close}</a><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13px"><b>${esc(opts.title)}${isNew?"・新字":""}</b><span class="muted">${done} / ${total}</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div></div>
+     <div class="topbar"><a class="back" href="${opts.back||"#/book"}" aria-label="結束">${ICON.close}</a><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13px"><b>${esc(opts.title)}${learn?"・新字":isNew?"・回想":""}</b><span class="muted">${done} / ${total}</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div></div>
      <div class="box rcard">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="small muted">${esc(info)}</span>${isNew?'<span class="tag">新字</span>':""}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="small muted">${esc(info)}</span>${learn?'<span class="tag">新字</span>':isNew?'<span class="tag">回想</span>':""}</div>
       <div class="rword">${listen&&!shown?`<span class="muted" style="font-size:15px">聽聽看，這是什麼字？</span>`:`<span class="en">${esc(word)}</span><span class="muted" style="font-size:14px">${esc((isNew?w.pos:c.pos)||"")} ${(isNew?w.ipa:c.ipa)?"["+esc(isNew?w.ipa:c.ipa)+"]":""}</span>`}
        <button class="icon" id="rSay" aria-label="播放發音" style="margin-top:6px;width:48px;height:48px">${ICON.spk}</button></div>
-      ${shown?(book?bkBack(isNew?{zh:w.zh}:c,w,bkRound()===2):`<div style="height:1px;background:var(--line)"></div><span style="font-size:22px;font-weight:700;color:var(--acc);text-align:center">${esc(c.zh||"")}</span>${c.ex?`<span class="en" style="font-style:italic;color:var(--muted);text-align:center">${esc(c.ex)}</span>`:""}`)
+      ${shown?(book?bkBack(isNew?{zh:w.zh}:c,w,learn||bkRound()===2):`<div style="height:1px;background:var(--line)"></div><span style="font-size:22px;font-weight:700;color:var(--acc);text-align:center">${esc(c.zh||"")}</span>${c.ex?`<span class="en" style="font-style:italic;color:var(--muted);text-align:center">${esc(c.ex)}</span>`:""}`)
        :`<div style="flex:1"></div><button class="btn block" id="rShow">看答案</button>`}
      </div>
-     ${shown?`<div class="rbtns"><button class="no" data-g="0"><b>忘了</b><span>${isNew?"等一下再出現":gradeLabel(c,0)}</span></button><button data-g="1"><b>模糊</b><span>${isNew?"明天":gradeLabel(c,1)}</span></button><button class="yes" data-g="2"><b>記得</b><span>${isNew?"明天":gradeLabel(c,2)}</span></button></div>`:""}
+     ${learn?`<div class="rbtns" style="display:grid;grid-template-columns:1fr"><button class="yes" id="rNext"><b>記住了，下一個</b><span>看完今天的新字，會再回想一次</span></button></div>`:shown?`<div class="rbtns"><button class="no" data-g="0"><b>忘了</b><span>${isNew?"等一下再出現":gradeLabel(c,0)}</span></button><button data-g="1"><b>模糊</b><span>${isNew?"明天":gradeLabel(c,1)}</span></button><button class="yes" data-g="2"><b>記得</b><span>${isNew?"明天":gradeLabel(c,2)}</span></button></div>`:""}
     </div>`;
     const say=()=>{if(book&&w)bkSay(day,w);else sayWord(l,word)};
     $("#rSay").onclick=say;
+    const nx=$("#rNext");if(nx){nx.onclick=()=>{q.shift();done++;shown=false;draw()};say()}
     const sh=$("#rShow");if(sh)sh.onclick=()=>{shown=true;draw();if(listen)say()};
     $$("[data-bkex]").forEach(b=>b.onclick=()=>bkSayEx(day,w,+b.dataset.bkex));
     $$("[data-g]").forEach(b=>b.onclick=()=>{const g=+b.dataset.g;
@@ -200,7 +201,7 @@ function viewToday(){
     cardFlow({items:due.map(c=>({c:c.id})),title:"今天・複習",back,onDone:st=>{sess.rv+=st.n;sess.rvOk+=st.ok;sess.forgot.push(...st.forgot);toNew()}});return}
   if(sess.stage==="new"){const nw=bkNewWords(s);
     if(!nw.length){sess.stage="quiz";bkSaveSess(sess);viewToday();return}
-    cardFlow({items:nw.map(w=>({nw:{day:s.day,w}})),title:"今天・"+bkSegLabel(s),back,onDone:st=>{sess.nw+=nw.length;sess.forgot.push(...st.forgot);sess.stage="quiz";bkSaveSess(sess);viewToday()}});return}
+    cardFlow({items:[...nw.map(w=>({nw:{day:s.day,w},learn:true})),...nw.map(w=>({nw:{day:s.day,w}}))],title:"今天・"+bkSegLabel(s),back,onDone:st=>{sess.nw+=nw.length;sess.forgot.push(...st.forgot);sess.stage="quiz";bkSaveSess(sess);viewToday()}});return}
   if(sess.stage==="quiz"){const learned=bkSegWords(s).filter(w=>(s.round===1?w.part==="56":true)&&bkCardOf(s.day,w.n));
     const items=bkQuizItems(s,learned);if(!items.length){bkCount(sess);sess.stage="done";bkSaveSess(sess);viewToday();return}
     quizFlow(items,r=>{sess.qz+=r.n;sess.qzOk+=r.ok;bkCount(sess);sess.stage="done";bkSaveSess(sess);viewToday()},back);return}

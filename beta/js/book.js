@@ -92,7 +92,11 @@ function bkSay(day,w){const D=bkDay(day);const p=D&&D.audio&&D.audio.basic&&D.au
   const seg=bkCfg().usOnly?t.us:t.usuk;const u=p&&bkUrls[p];
   if(u&&seg){bkPlayRange(u,seg[0],seg[1]);return}
   if(p&&seg)bkUrl(p).then(x=>{if(x)bkPlayRange(x,seg[0],seg[1]);else tts(w.w)});else tts(w.w)}
-function bkPrime(days){for(const d of days){const D=bkDay(d);if(!D||!D.audio)continue;for(const k of ["basic","deep"]){const p=(D.audio[k]||{}).path;if(p)bkUrl(p,k==="basic")}}}
+function bkSayEx(day,w,i){const x=(w.ex||[])[i];if(!x)return;const D=bkDay(day);const p=D&&D.audio&&D.audio.deep&&D.audio.deep.path;
+  const seg=x.t&&(bkCfg().usOnly||!x.tUK?x.t:[x.t[0],x.tUK[1]]);
+  if(!p||!seg){tts(x.en);return}const u=bkUrls[p];if(u){bkPlayRange(u,seg[0],seg[1]);return}
+  toast("下載原音中…");bkUrl(p).then(v=>{if(v)toast("原音準備好了，請再按一次");else tts(x.en)})}
+function bkPrime(days){for(const d of days){const D=bkDay(d);if(!D||!D.audio)continue;for(const k of ["basic","deep"]){const p=(D.audio[k]||{}).path;if(p)bkUrl(p,k==="basic"||days.length<=2)}}}
 
 /* ---------- cards ---------- */
 function bkMakeCard(day,w){let c=bkCardOf(day,w.n);if(c)return c;
@@ -102,7 +106,7 @@ const bkWordOf=c=>{const D=c.bk&&bkDay(c.bk.day);return D?D.words.find(x=>x.n===
 const bkListen=c=>c.kind==="book"&&(c.step||0)>=3; /* interval of 4 days or more: sound only on the front */
 const stars=n=>n?" "+"★".repeat(n):"";
 function bkBack(c,w,open){const ex=(w&&w.ex)||[],tips=(w&&w.tip)||[],rel=(w&&w.rel)||[];
-  const more=`${ex.map((x,i)=>`<div class="bkex"><button class="icon" data-bksay="${esc(x.en)}" aria-label="唸例句">${ICON.spk}</button><span><i class="en">${esc(x.en)}</i><br><span class="small muted">${esc(x.zh)}</span></span></div>`).join("")}
+  const more=`${ex.map((x,i)=>`<div class="bkex"><button class="icon" data-bkex="${i}" aria-label="唸例句">${ICON.spk}</button><span><i class="en">${esc(x.en)}</i><br><span class="small muted">${esc(x.zh)}</span></span></div>`).join("")}
     ${rel.length?`<div class="small muted">${rel.map(esc).join("・")}</div>`:""}
     ${tips.map(t=>`<div class="bktip"><b>出題重點</b> ${esc(t)}</div>`).join("")}`;
   return `<div style="height:1px;background:var(--line)"></div>
@@ -138,7 +142,7 @@ function cardFlow(opts){
     const say=()=>{if(book&&w)bkSay(day,w);else sayWord(l,word)};
     $("#rSay").onclick=say;
     const sh=$("#rShow");if(sh)sh.onclick=()=>{shown=true;draw();if(listen)say()};
-    $$("[data-bksay]").forEach(b=>b.onclick=()=>tts(b.dataset.bksay));
+    $$("[data-bkex]").forEach(b=>b.onclick=()=>bkSayEx(day,w,+b.dataset.bkex));
     $$("[data-g]").forEach(b=>b.onclick=()=>{const g=+b.dataset.g;
       if(isNew){const nc=bkMakeCard(day,w);if(g===0){q.push({c:nc.id,again:true});st.forgot.push(w.w)}else{grade(nc,g);done++}q.shift();st.n++;if(g)st.ok++;shown=false;draw();return}
       if(it.again){if(g===0){q.push(q.shift());shown=false;draw();return}grade(c,0);c.due=addDays(today(),1);saveCards();q.shift();done++;shown=false;draw();return}
@@ -345,21 +349,33 @@ function bkMini(){let m=$("#bkMini");const show=PL.on&&location.hash!=="#/player
 function bkBadge(){const n=dueCards().length;$$('[data-nav="review"]').forEach(a=>{let b=a.querySelector(".nbadge");if(!n){if(b)b.remove();return}if(!b){b=document.createElement("span");b.className="nbadge";a.appendChild(b)}b.textContent=n>99?"99+":n})}
 
 /* ---------- settings section ---------- */
+const BK_PLANS=[
+  {id:"p90",name:"90 天（我的計畫）",on:true,min:"約 25–35 分鐘",desc:"第 1–60 天每天半個 Day，學 ● Part 5/6 的字（約 12 個）；第 61–90 天每天一個 Day，學 ○ Part 7 的字，● 的字加看例句和出題重點。第 20/40/60 和 70/80/90 天左右做實戰 Test。"},
+  {id:"A",name:"A・60 天（Self-Test 0–9 分）",min:"約 45 分鐘",desc:"每天 1 個 Day。1–30 天只看 Part 5/6 單字和意思；31–60 天加例句、出題重點、Part 7、Daily Checkup 和實戰 Test。"},
+  {id:"B",name:"B・30 天打基礎（10–14 分）",min:"約 90 分鐘",desc:"每天 2 個 Day。1–15 天 Part 5/6 單字、例句、重點；16–30 天全部內容加 Checkup 和 Test。"},
+  {id:"C",name:"C・30 天提高（15–19 分）",min:"90 分鐘以上",desc:"同 B，1–15 天加實戰 Test，16–30 天加多益滿分單字。"},
+  {id:"D",name:"D・15 天實戰（20–24 分）",min:"約 2 小時",desc:"每天 2 個 Day，全部內容一次讀完，含滿分單字。"}];
 function bkSettingsHtml(){const c=bkCfg();const t=bkToken();const exp=c.tokenExp?daysBetween(today(),c.tokenExp):null;
-  return `<h2 class="sec">多益書・私人資料 ${BTAG}</h2>
-  <div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px">
-   <span class="small muted">書本內容和原音放在你自己的私人 GitHub repo。token 只存在這台裝置，不會進備份檔。</span>
-   <label class="small">repo<input id="bkRepo" class="inp" value="${esc(c.repo)}" autocomplete="off"></label>
-   <label class="small">token${t?`<span class="okc">（已設定）</span>`:""}<input id="bkTok" class="inp" type="password" placeholder="${t?"要換新的才貼":"github_pat_…"}" autocomplete="off"></label>
-   <label class="small">token 到期日<input id="bkExp" class="inp" type="date" value="${esc(c.tokenExp)}"></label>
-   ${exp!=null?`<span class="small ${exp<=14?"":"muted"}" style="${exp<=14?"color:var(--err)":""}">${exp<0?"已經過期":`還有 ${exp} 天`}</span>`:""}
-   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="bkSave">儲存並下載內容</button><span class="small muted" id="bkMsg"></span></div>
-  </div>
-  <div class="box list" style="margin-top:10px">
-   <div class="srow"><span class="t"><b>每天幾點換日</b><span>這個時間以前讀的，還算前一天</span></span><select id="bkDs" class="plsel">${[0,1,2,3,4,5,6].map(h=>`<option value="${h}" ${h===c.dayStart?"selected":""}>${h===0?"半夜 12 點":"凌晨 "+h+" 點"}</option>`).join("")}</select></div>
-   <label class="srow"><span class="t"><b>只唸美式</b><span>關掉時：美式唸完接英式</span></span><input type="checkbox" id="bkUs" ${c.usOnly?"checked":""}></label>
-   <div class="srow"><span class="t"><b>存在手機的原音</b><span>${(bkAudSize()/1048576).toFixed(1)} MB・14 天沒用自動清掉，最多 100 MB</span></span><button class="mini" id="bkClr">清除</button></div>
-  </div>`}
+  const st=bkPlan.start?`第 ${Math.min(BK.days,bkPlan.step+(bkPlan.last===today()?0:1))} / ${BK.days} 天・預計 ${md(bkFinishDate())} 完成`:"還沒開始";
+  return `<details class="box fold" id="bkFold"><summary><b>多益 ${BTAG}</b><span class="small muted">${st}</span></summary>
+  <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:14px">
+   <div><b>進度計畫</b>
+    <div class="list" style="margin-top:6px">${BK_PLANS.map(p=>`<details class="bkplan"><summary class="srow"><span class="t"><b>${esc(p.name)}</b><span>${p.min}／天</span></span><span class="small ${p.on?"okc":"muted"}">${p.on?"✓ 使用中":"之後開放"}</span></summary><span class="small muted" style="display:block;padding:0 14px 10px">${esc(p.desc)}</span></details>`).join("")}</div>
+   </div>
+   <div class="list">
+    <div class="srow"><span class="t"><b>每天幾點換日</b><span>這個時間以前讀的，還算前一天</span></span><select id="bkDs" class="plsel">${[0,1,2,3,4,5,6].map(h=>`<option value="${h}" ${h===c.dayStart?"selected":""}>${h===0?"半夜 12 點":"凌晨 "+h+" 點"}</option>`).join("")}</select></div>
+    <label class="srow"><span class="t"><b>只唸美式</b><span>關掉時：美式唸完接英式（單字和例句都是）</span></span><input type="checkbox" id="bkUs" ${c.usOnly?"checked":""}></label>
+    <div class="srow"><span class="t"><b>存在手機的原音</b><span>${(bkAudSize()/1048576).toFixed(1)} MB・14 天沒用自動清掉，最多 100 MB</span></span><button class="mini" id="bkClr">清除</button></div>
+   </div>
+   <div style="display:flex;flex-direction:column;gap:10px"><b>私人資料</b>
+    <span class="small muted">書本內容和原音放在你自己的私人 GitHub repo。token 只存在這台裝置，不會進備份檔。</span>
+    <label class="small">repo<input id="bkRepo" class="inp" value="${esc(c.repo)}" autocomplete="off"></label>
+    <label class="small">token${t?`<span class="okc">（已設定）</span>`:""}<input id="bkTok" class="inp" type="password" placeholder="${t?"要換新的才貼":"github_pat_…"}" autocomplete="off"></label>
+    <label class="small">token 到期日<input id="bkExp" class="inp" type="date" value="${esc(c.tokenExp)}"></label>
+    ${exp!=null?`<span class="small ${exp<=14?"":"muted"}" style="${exp<=14?"color:var(--err)":""}">${exp<0?"已經過期":`還有 ${exp} 天`}</span>`:""}
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="bkSave">儲存並下載內容</button><span class="small muted" id="bkMsg"></span></div>
+   </div>
+  </div></details>`}
 function bkSettingsBind(){const c=bkCfg();if(!$("#bkSave"))return;
   $("#bkSave").onclick=async()=>{c.repo=$("#bkRepo").value.trim()||c.repo;c.tokenExp=$("#bkExp").value;const t=$("#bkTok").value.trim();if(t)DB.set("bk.token",t);saveSettings();
     if(!bkToken()){$("#bkMsg").textContent="請貼上 token";return}

@@ -721,9 +721,9 @@ function viewSettings(){
    <div class="warn">${ICON.shield}<span>課程、單字卡和學習進度只存在這台裝置。刪掉 App 或清除瀏覽器資料會一起消失，請定期備份。${/iPhone|iPad/.test(navigator.userAgent)&&!navigator.standalone?"<br>iPhone 建議用 Safari 的「分享 → 加入主畫面」，資料比較不會被系統清掉。":""}</span></div>
    <h2 class="sec">介面風格</h2>
    <div class="sw" role="group" aria-label="介面風格">${Object.entries(THEMES).map(([k,t])=>`<button data-theme="${k}" aria-pressed="${settings.theme===k}" style="background:${t.v[1]};color:${t.v[10]}"><span class="pv" style="background:${t.v[0]}"><i style="background:${t.v[14]}"></i><u style="background:${t.v[4]}"></u></span>${t.name}</button>`).join("")}</div>
-   ${FEAT.files?`<h2 class="sec">課程檔案</h2>
+   ${FEAT.files?`<h2 class="sec">備份</h2>
    <div class="box list">
-    <a class="srow" href="#/files" style="text-decoration:none;color:inherit"><span class="t"><b>匯入、匯出、備份</b><span style="${old?"color:var(--err)":""}">${lessons.length} 課・${lb?`上次備份 ${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><span aria-hidden="true" style="font-size:20px;color:var(--muted)">›</span></a>
+    <a class="srow" href="#/files" style="text-decoration:none;color:inherit"><span class="t"><b>備份全部資料</b><span style="${old?"color:var(--err)":""}">${lessons.length} 課・${lb?`上次備份 ${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><span aria-hidden="true" style="font-size:20px;color:var(--muted)">›</span></a>
    </div>
 `:`   <h2 class="sec">課程</h2>
    <div class="box list">
@@ -736,34 +736,22 @@ function viewSettings(){
     <div class="srow"><span class="t"><b>匯出全部資料</b><span style="${old?"color:var(--err)":""}">${lb?`上次備份：${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><button class="btn" id="sBak">備份</button></div>
     <button class="srow" id="sRes"><span class="t"><b>從備份還原</b><span>換手機、或手機和電腦之間搬資料時用</span></span></button>
    </div>`}
-   <details class="box fold"><summary><b>中繼站</b><span class="small ${settings.relay?"okc":"muted"}">${settings.relay?"已設定":"未設定"}</span></summary>
-   <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:10px">
+   <details class="box fold" id="magFold"><summary><b>雜誌</b><span class="small muted">課程檔、中繼站、語音辨識</span></summary>
+   <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:16px">
+   ${FEAT.files?`<a class="srow" href="#/files" style="text-decoration:none;color:inherit;padding:0"><span class="t"><b>課程檔</b><span>匯入、匯出、刪除課程・${lessons.length} 課</span></span><span aria-hidden="true" style="font-size:20px;color:var(--muted)">›</span></a>`:""}
+   <div style="display:flex;flex-direction:column;gap:10px"><b>中繼站 <span class="small ${settings.relay?"okc":"muted"}">${settings.relay?"已設定":"未設定"}</span></b>
     <span class="small muted">雜誌網站不讓其他網站讀取它的網頁和音檔。填入你在 Cloudflare 架好的中繼站網址後，掃 QR code 就能自動填標題和日期、找到音檔、對好每句時間，單字的例句也會有聲音。</span>
     <label class="field">中繼站網址<input type="url" id="sRelay" value="${esc(settings.relay||"")}" placeholder="https://lemon-ear-relay.你的名稱.workers.dev" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sRel">儲存並測試</button><span class="small" id="sRelMsg"></span></div>
-   </div></details>
-   <details class="box fold" id="asrFold"><summary><b>語音辨識模型</b><span class="small muted" id="asrSz">查看中…</span></summary>
-   <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:10px">
+   </div>
+   <div style="display:flex;flex-direction:column;gap:10px"><b>語音辨識模型 <span class="small muted" id="asrSz">查看中…</span></b>
     <span class="small muted">「用語音辨識對時間」用的模型，存在這支手機的 Lemon Ear 資料裡，測試站和正式站共用。刪掉後課程不受影響，下次要用時會再問一次要不要下載。</span>
-    <div><button class="ghost" id="asrDel" disabled>刪除語音辨識模型</button></div></div></details>
-   <details class="box fold fd"><summary><b>Google Drive 音檔 ${BTAG}</b><span class="small ${settings.driveKey&&settings.driveFolder?"okc":"muted"}">${settings.driveKey&&settings.driveFolder?"已設定":"未設定"}</span></summary>
-   <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:10px">
-    <span class="small muted">書本音檔放在自己的 Google Drive，資料夾設成「知道連結的任何人可檢視」，再填入你申請的 API 金鑰。金鑰只存在這台裝置。</span>
-    <label class="field">API 金鑰<input type="text" id="sKey" value="${esc(settings.driveKey||"")}" placeholder="AIza…" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
-    <label class="field">音檔資料夾連結<input type="url" id="sFolder" value="${esc(settings.driveFolder||"")}" placeholder="https://drive.google.com/drive/folders/…" autocapitalize="off" autocomplete="off"></label>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sDrv">儲存並測試</button><span class="small" id="sDrvMsg"></span></div>
+    <div><button class="ghost" id="asrDel" disabled>刪除語音辨識模型</button></div></div>
    </div></details>
-   <h2 class="sec fc">單字卡</h2>
-   <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
-   ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
    ${BETA?bkSettingsHtml():""}
    ${BETA?`<a class="box srow" href="#/locktest" style="text-decoration:none;color:inherit;margin-bottom:10px"><span class="t"><b>鎖螢幕播放測試 ${BTAG}</b><span class="small muted">測試 iPhone 關螢幕後會不會繼續播</span></span><span aria-hidden="true">›</span></a>`:""}
    ${BETA?`<details class="box fold"><summary><b>只在測試站的功能 ${BTAG}</b><span class="small muted">${BETA_ONLY.length} 項</span></summary><ul class="small" style="margin:6px 0 2px;padding-left:20px;line-height:1.7">${BETA_ONLY.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><span class="small muted">說「上正式站」後才會出現在正式站。</span></details>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear ${BETA?"v1.43.1":"v1.41"}${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
-  const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
-    Object.keys(localStorage).filter(k=>k.startsWith("elb.")&&!k.startsWith("elb.bk.")).forEach(k=>localStorage.removeItem(k)); /* the book (token, plan, content) stays */
-    let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});
-    toast("複製好了");setTimeout(()=>location.reload(),600)};
+   <p class="note" style="margin-top:20px">Lemon Ear ${BETA?"v1.44":"v1.41"}${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   (async()=>{const el=$("#asrSz"),btn=$("#asrDel");let n=0;
     try{if(await caches.has("transformers-cache")){const c=await caches.open("transformers-cache");for(const r of await c.keys()){const res=await c.match(r);const h=+res.headers.get("content-length");n+=h>0?h:(await res.blob()).size}}}catch(e){}
     if(!el)return;el.textContent=n?`約 ${(n/1048576).toFixed(0)} MB`:"沒有下載";btn.disabled=!n;
@@ -774,11 +762,6 @@ function viewSettings(){
     if(!settings.relay){m.textContent="已清除";return}m.textContent="測試中…";
     if(await relayOk(settings.relay)){m.style.color="var(--green)";m.textContent="可以用！"}
     else{m.style.color="var(--err)";m.textContent="連不上中繼站，請確認網址是 https:// 開頭的 workers.dev 網址"}};
-  $("#sDrv").onclick=async()=>{settings.driveKey=$("#sKey").value.trim();settings.driveFolder=$("#sFolder").value.trim();saveSettings();
-    const m=$("#sDrvMsg");m.style.color="";m.textContent="測試中…";const id=driveId(settings.driveFolder);
-    if(!settings.driveKey){m.textContent="已儲存（沒有金鑰）";return}if(!id){m.textContent="已儲存金鑰。資料夾連結看不懂，請貼 Google Drive 資料夾的分享連結";return}
-    try{const fs=await driveList(id);const n=fs.filter(f=>!f.mimeType.endsWith("folder")).length,d=fs.length-n;m.style.color="var(--green)";m.textContent=`可以用！看到 ${n} 個音檔${d?`、${d} 個子資料夾`:""}`}
-    catch(e){m.style.color="var(--err)";m.textContent=driveErr(e)}};
   $$("[data-theme]").forEach(b=>b.onclick=()=>{settings.theme=b.dataset.theme;saveSettings();applyTheme();$$("[data-theme]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
   if(BETA)bkSettingsBind();
   if($("#sImp")){
@@ -789,8 +772,6 @@ function viewSettings(){
     lessons=lessons.filter(x=>x!==l);delete prog[l.id];saveLessons();saveProg();if(l.audio.startsWith("idb:"))IDB.del(l.audio.slice(4));toast("刪掉了");viewSettings()};
   $("#sBak").onclick=async()=>{if(await doBackup())setTimeout(viewSettings,300)};
   $("#sRes").onclick=async()=>{const [f]=await pickFiles(".json,application/json");if(!f)return;try{await restoreBackup(JSON.parse(await f.text()))}catch(e){toast("讀不懂這個檔案")}};}
-  const setN=v=>{settings.newPerDay=Math.max(0,Math.min(50,v));saveSettings();$("#nVal").textContent=settings.newPerDay};
-  $("#nMinus").onclick=()=>setN(settings.newPerDay-1);$("#nPlus").onclick=()=>setN(settings.newPerDay+1);
 }
 /* ========== lesson files: import, pick lessons to export or delete, backup ========== */
 function viewFiles(){

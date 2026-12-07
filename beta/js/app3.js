@@ -758,7 +758,7 @@ function viewSettings(){
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
    ${BETA?`<a class="box srow" href="#/locktest" style="text-decoration:none;color:inherit;margin-bottom:10px"><span class="t"><b>鎖螢幕播放測試 ${BTAG}</b><span class="small muted">測試 iPhone 關螢幕後會不會繼續播</span></span><span aria-hidden="true">›</span></a>`:""}
    ${BETA?`<details class="box fold"><summary><b>只在測試站的功能 ${BTAG}</b><span class="small muted">${BETA_ONLY.length} 項</span></summary><ul class="small" style="margin:6px 0 2px;padding-left:20px;line-height:1.7">${BETA_ONLY.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><span class="small muted">說「上正式站」後才會出現在正式站。</span></details>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear ${BETA?"v1.42.2":"v1.41"}${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear ${BETA?"v1.42.3":"v1.41"}${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});
@@ -866,9 +866,10 @@ function viewLockTest(){
   const onPause=()=>{if(rec&&!rec.userStop)log("stop")};
   async function start(mode){stop(true);rec={mode,start:Date.now(),ev:[]};LT.save(rec);
     if(mode==="js"){au.loop=false;au.src="locktest.mp3";au.currentTime=0;await au.play().catch(e=>toast("播不出來："+e.message));au.currentTime=LT.a}
-    else{try{const ab=await (await fetch("locktest.mp3")).arrayBuffer();const ctx=new (window.AudioContext||window.webkitAudioContext)();
+    else{au.muted=true;au.src="locktest.mp3";au.play().catch(()=>{});/* unlock the player inside the tap, iPhone blocks play() later */
+      try{const r0=await fetch("locktest.mp3");if(!r0.ok)throw new Error("HTTP "+r0.status);const ab=await r0.arrayBuffer();const ctx=new (window.AudioContext||window.webkitAudioContext)();
       const buf=await new Promise((ok,no)=>ctx.decodeAudioData(ab,ok,no));ctx.close&&ctx.close();
-      au.src=URL.createObjectURL(ltWav(buf,LT.a,LT.b));au.loop=true;await au.play()}catch(e){toast("準備片段失敗："+e.message);return}}
+      au.pause();au.muted=false;au.src=URL.createObjectURL(ltWav(buf,LT.a,LT.b));au.loop=true;await au.play()}catch(e){au.muted=false;toast("準備片段失敗："+e.message);return}}
     if("mediaSession" in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:"鎖螢幕播放測試",artist:"Lemon Ear 測試站",album:mode==="js"?"方法 1":"方法 2"});
       const ms=navigator.mediaSession;ms.setActionHandler("play",()=>{au.play();log("lsplay")});ms.setActionHandler("pause",()=>{rec.userStop=1;au.pause();log("lspause");rec.userStop=0});
       try{ms.setActionHandler("previoustrack",()=>{au.currentTime=mode==="js"?LT.a:0;log("lsprev")});ms.setActionHandler("nexttrack",()=>{au.currentTime=mode==="js"?LT.a+15:15;log("lsnext")})}catch(e){}}

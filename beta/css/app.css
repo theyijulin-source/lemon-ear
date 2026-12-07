@@ -389,3 +389,6 @@ body.hasmini .fab{bottom:calc(156px + env(safe-area-inset-bottom))}
 .plw.dim .t b,.plw.dim .t span{opacity:.6}
 .bkw{cursor:pointer}.bkw.sel{background:var(--hi);border-radius:4px}
 .rbtns button[disabled]{opacity:.45}
+.plex{display:block;margin-top:6px;font-size:13px;color:var(--muted);line-height:1.45;border-left:3px solid transparent;padding-left:8px}
+.plex .en{font-size:14px;color:var(--text)}
+.plex.on{border-left-color:var(--acc);background:var(--paper);border-radius:4px}

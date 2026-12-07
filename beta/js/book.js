@@ -291,7 +291,7 @@ function viewReviewAll(){cleanup=()=>{};
 const plAu=new Audio();plAu.preload="auto";plAu.setAttribute("playsinline","");
 const PL={on:false,paused:true,day:1,scope:"today",ver:"basic",rep:0,rate:1,sleep:0,sleepAt:0,a:0,b:0,words:[],loops:0,timer:null,cur:-1};
 function plWords(){const s=bkSeg(DB.get("bk.sess",{}).date===today()?DB.get("bk.sess",{}).d:bkPlan.step+1);
-  const D=bkDay(PL.day);if(!D)return [];return PL.scope==="today"&&PL.day===s.day?bkSegWords(s):D.words}
+  const D=bkDay(PL.day);if(!D)return [];const ws=PL.scope==="today"&&PL.day===s.day?bkSegWords(s):D.words;return bkRound()===1?ws.filter(w=>w.part==="56"):ws}
 function plRange(){const ws=PL.words;const k=PL.ver==="deep"?"deep":"word";if(!ws.length||!ws[0].t)return [0,0];
   return [Math.max(0,ws[0].t[k][0]-0.3),ws[ws.length-1].t[k][1]+0.3]}
 function plStartToday(){const sess=DB.get("bk.sess",null);const d=sess&&sess.date===today()?sess.d:bkPlan.step+1;const s=bkSeg(d);
@@ -317,17 +317,20 @@ function plStop(){plPause();PL.on=false;plDraw()}
 function plTick(){if(!PL.on)return;const t=plAu.currentTime;
   if(PL.sleepAt&&Date.now()>=PL.sleepAt){PL.sleepAt=0;PL.sleep=0;plPause();toast("睡眠定時到了，已經停止");return}
   if(t>=PL.b||plAu.ended){PL.loops++;if(PL.rep&&PL.loops>=PL.rep){plPause();plAu.currentTime=PL.a;return}plAu.currentTime=PL.a;if(plAu.paused)plAu.play().catch(()=>{})}
-  const k=PL.ver==="deep"?"deep":"word";const i=PL.words.findIndex(w=>w.t&&t>=w.t[k][0]-0.05&&t<w.t[k][1]);
-  plSeekShow();if(i!==PL.cur){PL.cur=i;plDraw(true)}}
+  const k=PL.ver==="deep"?"deep":"word";let i=PL.words.findIndex(w=>w.t&&t>=w.t[k][0]-0.3&&t<w.t[k][1]+0.2);
+  if(i<0&&!plAu.paused){const nx=PL.words.find(w=>w.t&&w.t[k][0]>t);if(nx){plAu.currentTime=nx.t[k][0];i=PL.words.indexOf(nx)}}
+  plSeekShow();let e=-1;const w=PL.words[i];if(PL.ver==="deep"&&w)e=(w.ex||[]).findIndex(x=>x.t&&t>=x.t[0]&&t<(x.tUK||x.t)[1]);
+  if(i!==PL.cur){PL.cur=i;PL.ex=e;plDraw(true)}else if(e!==PL.ex){PL.ex=e;plDraw(true)}}
 const fmtS=x=>{x=Math.max(0,Math.round(x));return Math.floor(x/60)+":"+String(x%60).padStart(2,"0")};
 function plSeekShow(){const r=$("#pSeek");if(!r||r._drag)return;const v=Math.max(0,Math.min(PL.b-PL.a,plAu.currentTime-PL.a));r.value=v;const c=$("#pCur");if(c)c.textContent=fmtS(v)}
 plAu.addEventListener("ended",()=>{if(PL.on)plTick()});
+plAu.addEventListener("timeupdate",()=>{if(PL.on&&!PL.paused)plTick()}); /* keeps going while the screen is locked */
 function plJump(dir){const k=PL.ver==="deep"?"deep":"word";const i=Math.max(0,Math.min(PL.words.length-1,(PL.cur<0?0:PL.cur)+dir));const w=PL.words[i];if(w&&w.t)plAu.currentTime=w.t[k][0]}
 function plMedia(){if(!("mediaSession" in navigator))return;const ms=navigator.mediaSession;
   try{ms.metadata=new MediaMetadata({title:`Day ${PL.day}${PL.scope==="today"?"・今天的範圍":""}`,artist:BK.name,album:PL.ver==="deep"?"常考單字 深入型":"常考單字 基本型"});
     ms.setActionHandler("play",plPlay);ms.setActionHandler("pause",plPause);ms.setActionHandler("previoustrack",()=>plJump(-1));ms.setActionHandler("nexttrack",()=>plJump(1))}catch(e){}}
 function plDraw(light){bkMini();if(location.hash!=="#/player")return;
-  if(light){$$(".plw").forEach((el,i)=>el.classList.toggle("on",i===PL.cur));const el=$(".plw.on");if(el)el.scrollIntoView({block:"center",behavior:"smooth"});return}
+  if(light){$$(".plw").forEach((el,i)=>el.classList.toggle("on",i===PL.cur));$$(".plex").forEach(el=>el.classList.toggle("on",+el.dataset.wi===PL.cur&&+el.dataset.ei===PL.ex));const el=$(".plw.on");if(el)el.scrollIntoView({block:"center",behavior:"smooth"});return}
   viewPlayer()}
 function viewPlayer(){cleanup=()=>{};bkPrime([PL.day]);
   if(!PL.on&&bkBook){if(!PL.words.length)plStartToday()}
@@ -343,8 +346,8 @@ function viewPlayer(){cleanup=()=>{};bkPrime([PL.day]);
     <div class="plctl"><button class="icon" id="pPrev" aria-label="上一個字">${ICON.prev}</button><button class="plbig" id="pPlay" aria-label="${PL.paused?"播放":"暫停"}">${PL.paused?ICON.play:ICON.pause}</button><button class="icon" id="pNext" aria-label="下一個字">${ICON.next}</button></div>`}
    </div>
    ${!D?`<div class="box empty">這個 Day 還沒加入</div>`:`
-   <div class="box list" style="margin-top:10px">${PL.words.map((w,i)=>`<button class="srow plw ${i===PL.cur?"on":""} ${s1.round===1&&w.part!=="56"?"dim":""}" data-pw="${i}"><span class="small muted" style="width:22px">${w.n}</span><span class="t"><b class="en">${esc(w.w)}</b><span>${esc(w.zh)}</span></span><span class="small muted">${w.part==="56"?"●":"○"}</span></button>`).join("")}</div>
-   <p class="note" style="margin:14px 0 30px">按 ▶ 從頭連續播（鎖定螢幕也會繼續）；點一個字只唸那個字。${s1.round===1?"○ 的字這一輪只聽、不用背。":""}</p>`}</div>`;
+   <div class="box list" style="margin-top:10px">${PL.words.map((w,i)=>`<button class="srow plw ${i===PL.cur?"on":""} ${s1.round===1&&w.part!=="56"?"dim":""}" data-pw="${i}"><span class="small muted" style="width:22px">${w.n}</span><span class="t"><b class="en">${esc(w.w)}</b><span>${PL.ver==="deep"&&w.pos?`<i class="muted">${esc(w.pos)}</i> `:""}${esc(w.zh)}</span>${PL.ver==="deep"?(w.ex||[]).map((x,j)=>`<span class="plex ${i===PL.cur&&j===PL.ex?"on":""}" data-wi="${i}" data-ei="${j}"><i class="en">${esc(x.en)}</i><br>${esc(x.zh)}</span>`).join(""):""}</span><span class="small muted">${w.part==="56"?"●":"○"}</span></button>`).join("")}</div>
+   <p class="note" style="margin:14px 0 30px">按 ▶ 從頭連續播（鎖定螢幕也會繼續）；點一個字只唸那個字。${s1.round===1?"第一輪只播 ● 的字，○ 的字會跳過。":""}</p>`}</div>`;
   if(!D)return;
   const re=()=>{PL.words=plWords();[PL.a,PL.b]=plRange();PL.loops=0;PL.cur=-1};
   $("#pPlay").onclick=()=>{if(!PL.on||!plAu.src){plLoad(true);return}PL.paused?plPlay():plPause()};

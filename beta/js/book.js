@@ -1,13 +1,22 @@
 "use strict";
-/* ========== 多益單字書（test site only for now） ==========
-   Content (book.json, dayNN.json, MP3) lives in Nicole's private GitHub repo and is read with a
-   fine-grained token. Nothing from the book is ever committed to this public repo. */
-const BK={id:"toeic-hackers",name:"New TOEIC 新多益單字大全",total:1030,days:90};
-if(BETA){let ch=0;for(const c of cards)if(c.kind==="book"&&c.bk&&c.book!==BK.name){c.book=BK.name;ch=1}if(ch)saveCards()} /* book renamed */
+/* ========== 書本 (test site only for now) ==========
+   Everything about the book (name, plans, words, MP3) lives in the user's private GitHub repo and is read
+   with a fine-grained token. This public code names no book: the book tab and its settings only appear
+   once book.json has been downloaded with a working token. Never write the book's name in this repo. */
+const BK={name:"",short:"",total:0,days:90,verBasic:"基本型",verDeep:"深入型",plans:[]};
 const bkCfg=()=>{const d={repo:"theyijulin-source/lemon-ear-data",tokenExp:"",dayStart:4,usOnly:false,lastSync:""};const b=settings.bk||(settings.bk={});for(const k in d)if(!(k in b))b[k]=d[k];return b};
 /* the token stays in its own key, so backups and copies never carry it */
 const bkToken=()=>DB.get("bk.token","");
 let bkBook=DB.get("bk.book",null);
+function bkMeta(){if(!bkBook)return;BK.name=bkBook.title||"";BK.short=bkBook.short||"";BK.total=bkBook.total||0;BK.days=bkBook.planDays||90;
+  if(bkBook.verBasic)BK.verBasic=bkBook.verBasic;if(bkBook.verDeep)BK.verDeep=bkBook.verDeep;BK.plans=bkBook.plans||[];
+  let ch=0;for(const c of cards)if(c.kind==="book"&&c.bk&&BK.name&&c.book!==BK.name){c.book=BK.name;ch=1}if(ch)saveCards()}
+bkMeta();
+/* the book shows only with a token on this phone and a book.json it downloaded (an expired token still counts) */
+const bkOn=()=>BETA&&!!bkToken()&&!!(bkBook&&bkBook.title);
+function bkGate(){const on=bkOn();document.documentElement.classList.toggle("f-book",on);
+  const L="書本分頁（今天的學習、小測、聽全部語音、雜誌和書本一起複習）";const i=BETA_ONLY.indexOf(L);
+  if(on&&i<0)BETA_ONLY.unshift(L);if(!on&&i>=0)BETA_ONLY.splice(i,1);return on}
 const bkDays={};
 function bkDay(n){if(!(n in bkDays))bkDays[n]=DB.get("bk.day."+n,null);return bkDays[n]}
 let bkPlan=Object.assign({start:null,step:0,last:null,ro:null},DB.get("bk.plan",{}));
@@ -50,10 +59,11 @@ function bkSync(force){if(bkSyncing)return bkSyncing;
   const c=bkCfg();if(!bkToken())return Promise.resolve(false);
   if(!force&&c.lastSync&&Date.now()-Date.parse(c.lastSync)<12e4&&bkBook)return bkCacheAudio().then(()=>true);
   return bkSyncing=(async()=>{try{
-    const b=await gh("books/toeic/book.json");
+    const ls=await gh("books");const dir=Array.isArray(ls)&&(ls.find(x=>x.type==="dir")||{}).name;if(!dir)throw new Error("404");
+    const b=await gh(`books/${dir}/book.json`);
     for(const x of b.days||[]){const old=bkDay(x.day);if(old&&old._updated===x.updated&&!force)continue;
       const d=await gh(x.file);d._updated=x.updated;bkDays[x.day]=d;DB.set("bk.day."+x.day,d)}
-    bkBook=b;DB.set("bk.book",b);c.lastSync=new Date().toISOString();saveSettings();
+    bkBook=b;DB.set("bk.book",b);bkMeta();bkGate();c.lastSync=new Date().toISOString();saveSettings();
     await bkCacheAudio();return true}
   catch(e){toast(ghErr(e));return false}finally{bkSyncing=null}})()}
 
@@ -260,7 +270,7 @@ function viewBook(){cleanup=()=>{};
   V().innerHTML=`<div class="wrap" style="max-width:640px">${head}
    ${exp!=null&&exp<=14?`<div class="warn">${ICON.shield}<span>${exp<0?"私人 repo 的 token 已經過期，現在用手機上已有的內容；要拿新的 Day 請到設定貼上新 token。":`私人 repo 的 token 再 ${exp} 天到期，記得到 GitHub 建一把新的貼到設定。`}</span></div>`:""}
    <div class="box bktoday">
-    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">今天　第 ${Math.min(s.d,BK.days)} 天</b><span class="small muted">多益單字・第${s.round===1?"一":"二"}輪</span></div>
+    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">今天　第 ${Math.min(s.d,BK.days)} 天</b><span class="small muted">${esc(BK.short)}・第${s.round===1?"一":"二"}輪</span></div>
     <span class="small muted">${T.ro?"隔了幾天沒讀，今天先只複習":T.have?`${bkSegLabel(s)}・${esc(bkDay(s.day).title||"")}`:`Day ${s.day} 還沒加入，先只複習`}${behind&&!T.ro?`・<span style="color:var(--err)">落後 ${behind} 天</span>`:""}</span>
     <div class="bknums" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><b>${T.due}</b><span>複習</span></div><div><b>${T.doneToday?0:T.nw}</b><span>新字</span></div></div>
     ${T.doneToday?`<a class="btn block" href="#/today">看今天的結果</a>`:`<a class="btn block" href="#/today">今天的學習</a>`}
@@ -280,7 +290,7 @@ function viewReviewAll(){cleanup=()=>{};
   const cnt=f=>due.filter(c=>f==="全部"||(f==="書本"?c.kind==="book":c.kind!=="book")).length;
   const list=due.filter(c=>rvFilter==="全部"||(rvFilter==="書本"?c.kind==="book":c.kind!=="book"));
   V().innerHTML=`<div class="wrap" style="max-width:640px"><header class="page-h"><h1>複習</h1><span class="small muted">雜誌和書本的單字卡一起排，到期的先複習</span></header>
-   <div class="chips" role="group" aria-label="篩選">${["全部","書本","雜誌"].map(f=>`<button class="chip ${f===rvFilter?"on":""}" data-rf="${f}">${f} ${cnt(f)}</button>`).join("")}</div>
+   ${bkOn()?`<div class="chips" role="group" aria-label="篩選">`:"<div hidden>"}${["全部","書本","雜誌"].map(f=>`<button class="chip ${f===rvFilter?"on":""}" data-rf="${f}">${f} ${cnt(f)}</button>`).join("")}</div>
    ${list.length?`<button class="btn block" id="rvGo" style="margin:12px 0">開始複習 ${list.length} 張</button>`:`<div class="box empty" style="margin-top:12px">${mascot(80,"plain")}<b style="color:var(--text)">${due.length?"這個分類今天沒有要複習的":"今天沒有要複習的卡片"}</b></div>`}
    <p style="margin-top:8px"><a href="#/cards">看全部單字卡 ›</a></p></div>`;
   $$("[data-rf]").forEach(b=>b.onclick=()=>{rvFilter=b.dataset.rf;viewReviewAll()});
@@ -332,7 +342,7 @@ plAu.addEventListener("ended",()=>{if(PL.on)plTick()});
 plAu.addEventListener("timeupdate",()=>{if(PL.on&&!PL.paused)plTick()}); /* keeps going while the screen is locked */
 function plJump(dir){const k=PL.ver==="deep"?"deep":"word";const i=Math.max(0,Math.min(PL.words.length-1,(PL.cur<0?0:PL.cur)+dir));const w=PL.words[i];if(w&&w.t)plAu.currentTime=w.t[k][0]}
 function plMedia(){if(!("mediaSession" in navigator))return;const ms=navigator.mediaSession;
-  try{ms.metadata=new MediaMetadata({title:`Day ${PL.day}${PL.scope==="today"?"・今天的範圍":""}`,artist:BK.name,album:PL.ver==="deep"?"常考單字 深入型":"常考單字 基本型"});
+  try{ms.metadata=new MediaMetadata({title:`Day ${PL.day}${PL.scope==="today"?"・今天的範圍":""}`,artist:BK.name,album:PL.ver==="deep"?BK.verDeep:BK.verBasic});
     ms.setActionHandler("play",plPlay);ms.setActionHandler("pause",plPause);ms.setActionHandler("previoustrack",()=>plJump(-1));ms.setActionHandler("nexttrack",()=>plJump(1))}catch(e){}}
 function plDraw(light){bkMini();if(location.hash!=="#/player")return;
   if(light){$$(".plw").forEach((el,i)=>el.classList.toggle("on",i===PL.cur));$$(".plex").forEach(el=>el.classList.toggle("on",+el.dataset.wi===PL.cur&&+el.dataset.ei===PL.ex));const el=$(".plw.on");if(el)el.scrollIntoView({block:"center",behavior:"smooth"});return}
@@ -345,7 +355,7 @@ function viewPlayer(){cleanup=()=>{};bkPrime([PL.day]);
   V().innerHTML=`<div class="wrap" style="max-width:640px">
    <div class="plhead">
     <header style="display:flex;align-items:center;gap:8px;padding:8px 0 4px"><a class="back" href="#/book" aria-label="回書本">${ICON.back}</a><h1 style="flex:1;font-size:19px;margin:0">聽全部語音 ${BTAG}</h1></header>
-    ${!D?"":`<div class="plopts">${opt("pDay",PL.day,have.map(d=>[d,"Day "+d]),"Day")}${opt("pScope",PL.scope,[["today","今天的範圍"],["day","整個 Day"]],"範圍")}${opt("pVer",PL.ver,[["basic","基本型"],["deep","深入型（含例句）"]],"版本")}${opt("pRate",PL.rate,[[0.8,"0.8x"],[0.9,"0.9x"],[1,"1x"],[1.1,"1.1x"],[1.25,"1.25x"]],"速度")}${opt("pSleep",PL.sleep,[[0,"不定時"],[15,"15 分後停"],[30,"30 分後停"],[60,"60 分後停"]],"睡眠定時")}</div>
+    ${!D?"":`<div class="plopts">${opt("pDay",PL.day,have.map(d=>[d,"Day "+d]),"Day")}${opt("pScope",PL.scope,[["today","今天的範圍"],["day","整個 Day"]],"範圍")}${opt("pVer",PL.ver,[["basic",BK.verBasic.split(" ").pop()],["deep",BK.verDeep.split(" ").pop()+"（含例句）"]],"版本")}${opt("pRate",PL.rate,[[0.8,"0.8x"],[0.9,"0.9x"],[1,"1x"],[1.1,"1.1x"],[1.25,"1.25x"]],"速度")}${opt("pSleep",PL.sleep,[[0,"不定時"],[15,"15 分後停"],[30,"30 分後停"],[60,"60 分後停"]],"睡眠定時")}</div>
     <div class="plrep" role="group" aria-label="重複">${[[1,"播一次"],[2,"重複 2 次"],[0,"一直重複"]].map(([v,l])=>`<button class="chip ${PL.rep===v?"on":""}" data-rep="${v}" aria-pressed="${PL.rep===v}">${l}</button>`).join("")}</div>
     <div class="plbar"><span id="pCur" class="small muted">${fmtS(pos)}</span><input type="range" id="pSeek" min="0" max="${len.toFixed(1)}" step="0.1" value="${pos.toFixed(1)}" aria-label="播放位置"><span class="small muted">${fmtS(len/PL.rate)}</span></div>
     <div class="plctl"><button class="icon" id="pPrev" aria-label="上一個字">${ICON.prev}</button><button class="plbig" id="pPlay" aria-label="${PL.paused?"播放":"暫停"}">${PL.paused?ICON.play:ICON.pause}</button><button class="icon" id="pNext" aria-label="下一個字">${ICON.next}</button></div>`}
@@ -384,48 +394,58 @@ function bkMini(){let m=$("#bkMini");const show=PL.on&&PL.started&&location.hash
 function bkBadge(){const n=dueCards().length;$$('[data-nav="review"]').forEach(a=>{let b=a.querySelector(".nbadge");if(!n){if(b)b.remove();return}if(!b){b=document.createElement("span");b.className="nbadge";a.appendChild(b)}b.textContent=n>99?"99+":n})}
 
 /* ---------- settings section ---------- */
-const BK_PLANS=[
-  {id:"p90",name:"90 天（我的計畫）",on:true,min:"約 25–35 分鐘",desc:"第 1–60 天每天半個 Day，學 ● Part 5/6 的字（約 12 個）；第 61–90 天每天一個 Day，學 ○ Part 7 的字，● 的字加看例句和出題重點。第 20/40/60 和 70/80/90 天左右做實戰 Test。"},
-  {id:"A",name:"A・60 天（Self-Test 0–9 分）",min:"約 45 分鐘",desc:"每天 1 個 Day。1–30 天只看 Part 5/6 單字和意思；31–60 天加例句、出題重點、Part 7、Daily Checkup 和實戰 Test。"},
-  {id:"B",name:"B・30 天打基礎（10–14 分）",min:"約 90 分鐘",desc:"每天 2 個 Day。1–15 天 Part 5/6 單字、例句、重點；16–30 天全部內容加 Checkup 和 Test。"},
-  {id:"C",name:"C・30 天提高（15–19 分）",min:"90 分鐘以上",desc:"同 B，1–15 天加實戰 Test，16–30 天加多益滿分單字。"},
-  {id:"D",name:"D・15 天實戰（20–24 分）",min:"約 2 小時",desc:"每天 2 個 Day，全部內容一次讀完，含滿分單字。"}];
-function bkSettingsHtml(){const c=bkCfg();const t=bkToken();const exp=c.tokenExp?daysBetween(today(),c.tokenExp):null;
+function bkPrivHtml(){const c=bkCfg();const t=bkToken();const exp=c.tokenExp?daysBetween(today(),c.tokenExp):null;
+  return `<details class="box fold" id="pvFold"><summary><b>私人資料 ${BTAG}</b><span class="small ${t&&bkBook?"okc":"muted"}">${t&&bkBook?"已連接":"未連接"}</span></summary>
+  <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:10px">
+   <span class="small muted">放在你自己的 GitHub 私人 repo 裡的學習內容。token 只存在這台裝置，不會進備份檔。</span>
+   <label class="small">repo<input id="bkRepo" class="inp" value="${esc(c.repo)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+   <label class="small">token${t?`<span class="okc">（已設定）</span>`:""}<input id="bkTok" class="inp" type="password" placeholder="${t?"要換新的才貼":"github_pat_…"}" autocomplete="off"></label>
+   <label class="small">token 到期日（選填，設了會在到期前 14 天提醒）<input id="bkExp" class="inp" type="date" value="${esc(c.tokenExp)}"></label>
+   ${exp!=null?`<span class="small ${exp<=14?"":"muted"}" style="${exp<=14?"color:var(--err)":""}">${exp<0?"已經過期":`還有 ${exp} 天`}</span>`:""}
+   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="bkSave">儲存並下載內容</button>${t?`<button class="ghost" id="bkOff">清掉 token</button>`:""}<span class="small muted" id="bkMsg"></span></div>
+   <details class="bkhow"><summary class="small">怎麼申請 token？</summary>
+    <ol class="small muted" style="margin:6px 0 0;padding-left:20px;line-height:1.7">
+     <li>電腦打開 GitHub，右上角頭像 → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</li>
+     <li>Expiration 選 No expiration 或 1 年（手機掉了就到同一頁把這把 token 刪掉）</li>
+     <li>Repository access 選 Only select repositories，勾上面那個 repo</li>
+     <li>Permissions → Repository permissions → Contents 選 Read-only（只能讀，不能改）</li>
+     <li>按 Generate token，複製那一串（只顯示一次），貼到上面的 token 欄，按「儲存並下載內容」</li>
+    </ol></details>
+  </div></details>`}
+function bkSettingsHtml(){if(!bkOn())return "";const c=bkCfg();const t=bkToken();const exp=c.tokenExp?daysBetween(today(),c.tokenExp):null;
   const st=bkPlan.start?`第 ${Math.min(BK.days,bkPlan.step+(bkPlan.last===today()?0:1))} / ${BK.days} 天・預計 ${md(bkFinishDate())} 完成`:"還沒開始";
   return `<details class="box fold" id="bkFold"><summary><b>書本 - ${esc(BK.name)} ${BTAG}</b><span class="small muted">${st}</span></summary>
   <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:14px">
    <div><b>進度計畫</b>
-    <div class="list" style="margin-top:6px">${BK_PLANS.map(p=>`<details class="bkplan"><summary class="srow"><span class="t"><b>${esc(p.name)}</b><span>${p.min}／天</span></span><span class="small ${p.on?"okc":"muted"}">${p.on?"✓ 使用中":"之後開放"}</span></summary><span class="small muted" style="display:block;padding:0 14px 10px">${esc(p.desc)}</span></details>`).join("")}</div>
+    <div class="list" style="margin-top:6px">${BK.plans.map(p=>`<details class="bkplan"><summary class="srow"><span class="t"><b>${esc(p.name)}</b><span>${p.min}／天</span></span><span class="small ${p.on?"okc":"muted"}">${p.on?"✓ 使用中":"之後開放"}</span></summary><span class="small muted" style="display:block;padding:0 14px 10px">${esc(p.desc)}</span></details>`).join("")}</div>
    </div>
    <div class="list">
     <div class="srow"><span class="t"><b>每天幾點換日</b><span>這個時間以前讀的，還算前一天</span></span><select id="bkDs" class="plsel">${[0,1,2,3,4,5,6].map(h=>`<option value="${h}" ${h===c.dayStart?"selected":""}>${h===0?"半夜 12 點":"凌晨 "+h+" 點"}</option>`).join("")}</select></div>
     <label class="srow"><span class="t"><b>只唸美式</b><span>關掉時：美式唸完接英式（單字和例句都是）</span></span><input type="checkbox" id="bkUs" ${c.usOnly?"checked":""}></label>
     <div class="srow"><span class="t"><b>存在手機的原音</b><span>${(bkAudSize()/1048576).toFixed(1)} MB・14 天沒用自動清掉，最多 100 MB</span></span><button class="mini" id="bkClr">清除</button></div>
    </div>
-   <div style="display:flex;flex-direction:column;gap:10px"><b>私人資料</b>
-    <span class="small muted">書本內容和原音放在你自己的私人 GitHub repo。token 只存在這台裝置，不會進備份檔。</span>
-    <label class="small">repo<input id="bkRepo" class="inp" value="${esc(c.repo)}" autocomplete="off"></label>
-    <label class="small">token${t?`<span class="okc">（已設定）</span>`:""}<input id="bkTok" class="inp" type="password" placeholder="${t?"要換新的才貼":"github_pat_…"}" autocomplete="off"></label>
-    <label class="small">token 到期日<input id="bkExp" class="inp" type="date" value="${esc(c.tokenExp)}"></label>
-    ${exp!=null?`<span class="small ${exp<=14?"":"muted"}" style="${exp<=14?"color:var(--err)":""}">${exp<0?"已經過期":`還有 ${exp} 天`}</span>`:""}
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="bkSave">儲存並下載內容</button><span class="small muted" id="bkMsg"></span></div>
-   </div>
   </div></details>`}
 function bkSettingsBind(){const c=bkCfg();if(!$("#bkSave"))return;
   $("#bkSave").onclick=async()=>{c.repo=$("#bkRepo").value.trim()||c.repo;c.tokenExp=$("#bkExp").value;const t=$("#bkTok").value.trim();if(t)DB.set("bk.token",t);saveSettings();
     if(!bkToken()){$("#bkMsg").textContent="請貼上 token";return}
-    $("#bkMsg").textContent="連線中…";const ok=await bkSync(true);$("#bkMsg").textContent=ok?`好了，已有 ${(bkBook.days||[]).length} 個 Day`:"沒成功，看上面的提示";if(ok)$("#bkTok").value=""};
+    $("#bkMsg").textContent="連線中…";const ok=await bkSync(true);
+    if(ok&&bkBook&&bkBook.title){bkGate();toast(`連接好了，已有 ${(bkBook.days||[]).length} 個 Day`);viewSettings();return}
+    if(ok)DB.set("bk.book",bkBook=null);$("#bkMsg").textContent="讀不到，請確認 repo 和 token"};
+  const off=$("#bkOff");if(off)off.onclick=()=>{if(!confirm("清掉這台裝置上的 token？書本會先藏起來，學習進度會保留，重新貼上就會回來。"))return;DB.set("bk.token","");PL.on&&plStop();bkGate();viewSettings()};
+  if(!$("#bkDs"))return;
   $("#bkDs").onchange=e=>{c.dayStart=+e.target.value;saveSettings()};
   $("#bkUs").onchange=e=>{c.usOnly=e.target.checked;saveSettings()};
   $("#bkClr").onclick=async()=>{for(const p of Object.keys(bkAud))await IDB.del("bk:"+p);bkAud={};DB.set("bk.aud",bkAud);toast("清掉了，用到時會再下載");viewSettings()}}
 
 if(BETA){
-  route(/^\/book$/,viewBook,{nav:"book"});
-  route(/^\/today$/,viewToday,{full:true,nav:"book"});
-  route(/^\/player$/,viewPlayer,{nav:"book"});
+  const bkOnly=f=>(...a)=>{if(!bkOn()){go("#/");return}return f(...a)};
+  route(/^\/book$/,bkOnly(viewBook),{nav:"book"});
+  route(/^\/today$/,bkOnly(viewToday),{full:true,nav:"book"});
+  route(/^\/player$/,bkOnly(viewPlayer),{nav:"book"});
+  bkGate();
   route(/^\/review$/,viewReviewAll,{nav:"review"});
-  if(!location.hash||location.hash==="#"||location.hash==="#/")history.replaceState(null,"","#/book");
+  if(bkOn()&&(!location.hash||location.hash==="#"||location.hash==="#/"))history.replaceState(null,"","#/book");
   window.addEventListener("hashchange",()=>setTimeout(()=>{bkMini();bkBadge()},0));
-  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){bkBadge();if(location.hash==="#/book")viewBook()}});
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){bkBadge();if(location.hash==="#/book"&&bkOn())viewBook()}});
   setTimeout(()=>{bkMini();bkBadge()},0);
 }

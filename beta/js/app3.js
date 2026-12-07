@@ -698,7 +698,7 @@ function viewAddBook(){if(!FEAT.cards){go("#/add");return}
     <span class="small muted">音標和英英解釋由免費線上字典自動補上；缺中文的字可以先空著，之後匯出給 Claude 補齊。</span></section>
    <button class="btn block" id="bGo" style="margin-top:18px">加入單字卡，開始複習</button></div>`;
   const sel=$("#bBook");
-  const askBook=()=>{const n=(prompt("書名（例如：我的多益單字書）")||"").trim();if(n){if(!settings.books.includes(n)){settings.books.push(n);saveSettings()}const o=document.createElement("option");o.textContent=n;sel.insertBefore(o,sel.lastElementChild);sel.value=n}else if(sel.options.length>1)sel.selectedIndex=0};
+  const askBook=()=>{const n=(prompt("書名（例如：我的單字書）")||"").trim();if(n){if(!settings.books.includes(n)){settings.books.push(n);saveSettings()}const o=document.createElement("option");o.textContent=n;sel.insertBefore(o,sel.lastElementChild);sel.value=n}else if(sel.options.length>1)sel.selectedIndex=0};
   sel.onchange=()=>{if(sel.value==="__new")askBook()};
   const draw=()=>{if(!$("#bPrev"))return;$("#bCount").textContent=items.length?`預覽・${items.length} 個字`:"預覽";
     $("#bPrev").innerHTML=items.length?items.map(w=>`<li><span><span class="en" style="font-size:17px;font-weight:600">${esc(w.w)}</span> <span class="small muted">${w.ipa?"["+esc(w.ipa)+"]":""}</span>　${w.zh?esc(w.zh):'<span class="miss-zh">缺中文</span>'}${findCard(w.w)?' <span class="small muted">（已經有這張卡）</span>':""}</span>${w.def?`<span class="small muted">${esc(w.def)}</span>`:w.looking?'<span class="small muted">查字典中…</span>':""}</li>`).join(""):'<li class="muted small">貼上單字後會出現在這裡</li>'};
@@ -748,10 +748,10 @@ function viewSettings(){
     <span class="small muted">「用語音辨識對時間」用的模型，存在這支手機的 Lemon Ear 資料裡，測試站和正式站共用。刪掉後課程不受影響，下次要用時會再問一次要不要下載。</span>
     <div><button class="ghost" id="asrDel" disabled>刪除語音辨識模型</button></div></div>
    </div></details>
-   ${BETA?bkSettingsHtml():""}
+   ${BETA?bkPrivHtml()+bkSettingsHtml():""}
    ${BETA?`<a class="box srow" href="#/locktest" style="text-decoration:none;color:inherit;margin-bottom:10px"><span class="t"><b>鎖螢幕播放測試 ${BTAG}</b><span class="small muted">測試 iPhone 關螢幕後會不會繼續播</span></span><span aria-hidden="true">›</span></a>`:""}
    ${BETA?`<details class="box fold"><summary><b>只在測試站的功能 ${BTAG}</b><span class="small muted">${BETA_ONLY.length} 項</span></summary><ul class="small" style="margin:6px 0 2px;padding-left:20px;line-height:1.7">${BETA_ONLY.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><span class="small muted">說「上正式站」後才會出現在正式站。</span></details>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear ${BETA?"v1.49":"v1.41"}${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear ${BETA?"v1.50":"v1.41"}${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   (async()=>{const el=$("#asrSz"),btn=$("#asrDel");let n=0;
     try{if(await caches.has("transformers-cache")){const c=await caches.open("transformers-cache");for(const r of await c.keys()){const res=await c.match(r);const h=+res.headers.get("content-length");n+=h>0?h:(await res.blob()).size}}}catch(e){}
     if(!el)return;el.textContent=n?`約 ${(n/1048576).toFixed(0)} MB`:"沒有下載";btn.disabled=!n;

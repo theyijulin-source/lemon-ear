@@ -329,7 +329,7 @@ details.moreex .src+.src{margin-top:6px}
 .tp{text-decoration:underline dotted 2px;text-decoration-color:#D4577F;text-underline-offset:5px;background:rgba(212,87,127,.09);cursor:pointer}
 .tp.sel{background:rgba(212,87,127,.24)}
 .tptag{font-size:11px;font-weight:700;color:#B23E66;background:rgba(212,87,127,.12);border-radius:999px;padding:1px 8px;white-space:nowrap;font-family:var(--sans)}
-/* ===== 多益單字書（test site） ===== */
+/* ===== 書本 (test site) ===== */
 .pbar{height:6px;border-radius:99px;background:var(--track);overflow:hidden}.pbar i{display:block;height:100%;background:var(--acc);border-radius:99px;transition:width .3s}
 .bktoday{padding:16px;display:flex;flex-direction:column;gap:12px}
 .bknums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -392,3 +392,6 @@ body.hasmini .fab{bottom:calc(156px + env(safe-area-inset-bottom))}
 .plex{display:block;margin-top:6px;font-size:13px;color:var(--muted);line-height:1.45;border-left:3px solid transparent;padding-left:8px}
 .plex .en{font-size:14px;color:var(--text)}
 .plex.on{border-left-color:var(--acc);background:var(--paper);border-radius:4px}
+
+html:not(.f-book) [data-nav="book"]{display:none!important}
+.bkhow summary{cursor:pointer;color:var(--acc)}

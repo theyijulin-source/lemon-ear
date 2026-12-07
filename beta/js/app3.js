@@ -756,8 +756,9 @@ function viewSettings(){
    <h2 class="sec fc">單字卡</h2>
    <div class="box srow fc"><span class="t"><b>每天新學幾個字</b></span><div class="stepper"><button id="nMinus" aria-label="減少">−</button><b id="nVal">${settings.newPerDay}</b><button id="nPlus" aria-label="增加">＋</button></div></div>
    ${BETA?`<h2 class="sec">測試站</h2><div class="box" style="padding:14px;display:flex;flex-direction:column;gap:10px"><span class="small muted">這裡是測試站，資料和正式站分開。按下面的按鈕，會把正式站目前的課程、單字和設定複製一份過來（會蓋掉測試站原本的資料，正式站不受影響）。</span><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn" id="sCopy">複製正式站的資料</button><span class="small" id="sCopyMsg"></span></div></div>`:""}
+   ${BETA?`<a class="box srow" href="#/locktest" style="text-decoration:none;color:inherit;margin-bottom:10px"><span class="t"><b>鎖螢幕播放測試 ${BTAG}</b><span class="small muted">測試 iPhone 關螢幕後會不會繼續播</span></span><span aria-hidden="true">›</span></a>`:""}
    ${BETA?`<details class="box fold"><summary><b>只在測試站的功能 ${BTAG}</b><span class="small muted">${BETA_ONLY.length} 項</span></summary><ul class="small" style="margin:6px 0 2px;padding-left:20px;line-height:1.7">${BETA_ONLY.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><span class="small muted">說「上正式站」後才會出現在正式站。</span></details>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear v1.41${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear ${BETA?"v1.42":"v1.41"}${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")).forEach(k=>localStorage.removeItem(k));
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});
@@ -831,6 +832,52 @@ function viewFiles(){
   $("#fBak").onclick=async()=>{if(await doBackup())setTimeout(viewFiles,300)};
   $("#fRes").onclick=async()=>{const [f]=await pickFiles(".json,application/json");if(!f)return;try{await restoreBackup(JSON.parse(await f.text()))}catch(e){toast("讀不懂這個檔案")}};
 }
+/* ========== lock-screen playback test (test site only) ========== */
+const LT={key:(BETA?"elb.":"el.")+"locktest",a:10,b:40,
+  load(){try{return JSON.parse(localStorage.getItem(this.key))||null}catch(e){return null}},
+  save(r){localStorage.setItem(this.key,JSON.stringify(r))}};
+function ltWav(buf,a,b){const sr=buf.sampleRate,s=Math.floor(a*sr),e=Math.floor(b*sr),n=e-s,d=buf.getChannelData(0).subarray(s,e);
+  const v=new DataView(new ArrayBuffer(44+n*2));const w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+  w(0,"RIFF");v.setUint32(4,36+n*2,true);w(8,"WAVE");w(12,"fmt ");v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,"data");v.setUint32(40,n*2,true);
+  for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,d[i]))*32767,true);return new Blob([v],{type:"audio/wav"})}
+function viewLockTest(){
+  const au=$("#au");let rec=null,timer=null,lastT=0;
+  const tm=t=>new Date(t).toLocaleTimeString("zh-TW",{hour12:false});
+  const summary=r=>{if(!r)return "還沒測過。";const end=r.end||Date.now();
+    const hid=r.ev.filter(e=>e.k==="hide"),hidMs=r.ev.reduce((s,e,i,arr)=>e.k==="hide"?s+((arr.slice(i+1).find(x=>x.k==="show")||{t:end}).t-e.t):s,0);
+    const loopsHidden=r.ev.filter((e,i)=>e.k==="loop"&&r.ev.slice(0,i).filter(x=>x.k==="hide"||x.k==="show").pop()?.k==="hide").length;
+    const lastPlay=r.ev.filter(e=>e.k==="tick").pop();
+    return `<b>${r.mode==="js"?"方法 1：程式跳回":"方法 2：剪好的片段重複"}</b>・開始 ${tm(r.start)}<br>螢幕關著（或在別的 app）共 ${Math.round(hidMs/60000*10)/10} 分鐘，期間跳回開頭 ${loopsHidden} 次${hid.length?"":"（還沒鎖過螢幕）"}。<br>總共重複 ${r.ev.filter(e=>e.k==="loop").length} 次・最後一次確認還在播：${lastPlay?tm(lastPlay.t):"—"}${r.ev.some(e=>e.k==="stop")?"<br>⚠️ 播放曾被系統停下來："+r.ev.filter(e=>e.k==="stop").map(e=>tm(e.t)).join("、"):""}`};
+  const draw=()=>{const r=LT.load();V().innerHTML=`<div class="wrap" style="max-width:640px"><header class="page-h" style="flex-direction:row;align-items:center;gap:8px"><a class="back" href="#/settings" aria-label="返回設定">${ICON.back}</a><h1 style="flex:1">鎖螢幕播放測試 ${BTAG}</h1></header>
+   <div class="box" style="padding:14px;display:flex;flex-direction:column;gap:8px;line-height:1.7">
+   <span>測試整天連續播在 iPhone 關螢幕後會不會停。測試音是一串由低到高的「嗶嗶」聲，每 5 秒升高一階；只重複中間 30 秒，所以聽到音高掉回低音，就是跳回開頭了。</span>
+   <ol style="margin:0;padding-left:20px"><li>請從主畫面的「Lemon 測試」圖示打開（不是 Safari）。${navigator.standalone?'<span class="okc">✓ 現在是從主畫面打開的</span>':'<span style="color:#C2410C">現在不是從主畫面打開的</span>'}</li>
+   <li>按「方法 1」開始，聽到嗶嗶聲後按側邊鍵鎖螢幕，放著約 5 分鐘。</li><li>打開手機回到這頁，看下面的結果，也告訴我聽到什麼。</li><li>再用「方法 2」做一次。</li></ol></div>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><button class="btn" id="lt1">方法 1：程式跳回</button><button class="btn" id="lt2">方法 2：剪好的片段重複</button><button class="ghost" id="ltS">停止</button></div>
+   <div class="box" style="padding:14px;line-height:1.7" id="ltR">${summary(r)}</div>
+   <p class="small muted">鎖定畫面上也可以試試暫停、播放和上一個、下一個按鈕。</p></div>`;
+   $("#lt1").onclick=()=>start("js");$("#lt2").onclick=()=>start("loop");$("#ltS").onclick=stop};
+  const log=k=>{if(!rec)return;rec.ev.push({k,t:Date.now()});if(rec.ev.length>3000)rec.ev.splice(1,500);LT.save(rec)};
+  const onTime=()=>{if(!rec)return;const t=au.currentTime;
+    if(rec.mode==="js"&&t>=LT.b){au.currentTime=LT.a;log("loop")}
+    else if(rec.mode==="loop"&&t+0.5<lastT)log("loop");lastT=t};
+  const onVis=()=>{log(document.visibilityState==="hidden"?"hide":"show");if(document.visibilityState==="visible"){const el=$("#ltR");if(el)el.innerHTML=summary(LT.load())}};
+  const onPause=()=>{if(rec&&!rec.userStop)log("stop")};
+  async function start(mode){stop(true);rec={mode,start:Date.now(),ev:[]};LT.save(rec);
+    if(mode==="js"){au.loop=false;au.src="locktest.mp3";au.currentTime=0;await au.play().catch(e=>toast("播不出來："+e.message));au.currentTime=LT.a}
+    else{try{const ab=await (await fetch("locktest.mp3")).arrayBuffer();const ctx=new (window.AudioContext||window.webkitAudioContext)();
+      const buf=await new Promise((ok,no)=>ctx.decodeAudioData(ab,ok,no));ctx.close&&ctx.close();
+      au.src=URL.createObjectURL(ltWav(buf,LT.a,LT.b));au.loop=true;await au.play()}catch(e){toast("準備片段失敗："+e.message);return}}
+    if("mediaSession" in navigator){navigator.mediaSession.metadata=new MediaMetadata({title:"鎖螢幕播放測試",artist:"Lemon Ear 測試站",album:mode==="js"?"方法 1":"方法 2"});
+      const ms=navigator.mediaSession;ms.setActionHandler("play",()=>{au.play();log("lsplay")});ms.setActionHandler("pause",()=>{rec.userStop=1;au.pause();log("lspause");rec.userStop=0});
+      try{ms.setActionHandler("previoustrack",()=>{au.currentTime=mode==="js"?LT.a:0;log("lsprev")});ms.setActionHandler("nexttrack",()=>{au.currentTime=mode==="js"?LT.a+15:15;log("lsnext")})}catch(e){}}
+    clearInterval(timer);timer=setInterval(()=>{if(!au.paused)log("tick")},20000);log("tick");draw()}
+  function stop(silent){if(rec){rec.userStop=1;au.pause();rec.end=Date.now();log("end");rec=null}clearInterval(timer);au.loop=false;if(silent!==true)draw()}
+  au.addEventListener("timeupdate",onTime);au.addEventListener("pause",onPause);document.addEventListener("visibilitychange",onVis);
+  cleanup=()=>{stop(true);au.removeEventListener("timeupdate",onTime);au.removeEventListener("pause",onPause);document.removeEventListener("visibilitychange",onVis);au.removeAttribute("src")};
+  draw()}
+if(BETA)route(/^\/locktest$/,viewLockTest,{nav:"settings"});
 if(FEAT.files)route(/^\/files$/,viewFiles,{nav:"settings"});
 route(/^\/settings$/,viewSettings,{nav:"settings"});
 

@@ -8,7 +8,7 @@ const PFX=BETA?"elb.":"el.";
 const FEAT={cards:false,drive:BETA,files:true,sync:BETA,dialog:BETA,asr2:BETA,tips:true};
 /* "Beta" mark next to features that are only on the test site. When a feature is promoted, remove its BTAG and its line in BETA_ONLY. */
 const BTAG=BETA?'<span class="btag" title="只在測試站">Beta</span>':"";
-const BETA_ONLY=["重新抓取音檔和單字","對話課（說話者名字、Conversation 標題）對時間","語音辨識改成每 20 秒一段、漏掉的句子放在前後句中間","Google Drive 音檔"];
+const BETA_ONLY=["鎖螢幕播放測試（設定頁）","重新抓取音檔和單字","對話課（說話者名字、Conversation 標題）對時間","語音辨識改成每 20 秒一段、漏掉的句子放在前後句中間","Google Drive 音檔"];
 document.documentElement.classList.toggle("f-cards",FEAT.cards);document.documentElement.classList.toggle("f-drive",FEAT.drive);document.documentElement.classList.toggle("beta",BETA);
 const DB={
   get(k,d){try{const v=localStorage.getItem(PFX+k);return v==null?d:JSON.parse(v)}catch(e){return d}},

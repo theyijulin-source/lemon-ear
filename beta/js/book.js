@@ -47,7 +47,7 @@ const ghErr=e=>{const m=String(e&&e.message||e);
 let bkSyncing=null;
 function bkSync(force){if(bkSyncing)return bkSyncing;
   const c=bkCfg();if(!bkToken())return Promise.resolve(false);
-  if(!force&&c.lastSync&&Date.now()-Date.parse(c.lastSync)<36e5&&bkBook)return bkCacheAudio().then(()=>true);
+  if(!force&&c.lastSync&&Date.now()-Date.parse(c.lastSync)<12e4&&bkBook)return bkCacheAudio().then(()=>true);
   return bkSyncing=(async()=>{try{
     const b=await gh("books/toeic/book.json");
     for(const x of b.days||[]){const old=bkDay(x.day);if(old&&old._updated===x.updated&&!force)continue;
@@ -317,8 +317,12 @@ function plStop(){plPause();PL.on=false;plDraw()}
 function plTick(){if(!PL.on)return;const t=plAu.currentTime;
   if(PL.sleepAt&&Date.now()>=PL.sleepAt){PL.sleepAt=0;PL.sleep=0;plPause();toast("睡眠定時到了，已經停止");return}
   if(t>=PL.b||plAu.ended){PL.loops++;if(PL.rep&&PL.loops>=PL.rep){plPause();plAu.currentTime=PL.a;return}plAu.currentTime=PL.a;if(plAu.paused)plAu.play().catch(()=>{})}
-  const k=PL.ver==="deep"?"deep":"word";let i=PL.words.findIndex(w=>w.t&&t>=w.t[k][0]-0.3&&t<w.t[k][1]+0.2);
-  if(i<0&&!plAu.paused){const nx=PL.words.find(w=>w.t&&w.t[k][0]>t);if(nx){plAu.currentTime=nx.t[k][0];i=PL.words.indexOf(nx)}}
+  const k=PL.ver==="deep"?"deep":"word";let i=PL.words.findIndex(w=>w.t&&t>=w.t[k][0]-0.3&&t<w.t[k][1]+0.08);
+  if(i<0&&!plAu.paused){const nx=PL.words.find(w=>w.t&&w.t[k][0]>t);if(nx){plAu.currentTime=Math.max(0,nx.t[k][0]-0.12);i=PL.words.indexOf(nx)}}
+  else if(i>=0&&!plAu.paused){/* a ○ word comes next: jump right when this word ends instead of waiting for the next tick */
+    const w=PL.words[i],nx=PL.words[i+1];clearTimeout(PL.skipT);
+    if(nx&&nx.t&&nx.t[k][0]-w.t[k][1]>1.5){const rem=(w.t[k][1]+0.08-t)/PL.rate;
+      if(rem<1.2)PL.skipT=setTimeout(()=>{const c=plAu.currentTime;if(!plAu.paused&&c>=w.t[k][1]-0.6&&c<nx.t[k][0]-0.2)plAu.currentTime=Math.max(0,nx.t[k][0]-0.12)},Math.max(0,rem*1000))}}
   plSeekShow();let e=-1;const w=PL.words[i];if(PL.ver==="deep"&&w)e=(w.ex||[]).findIndex(x=>x.t&&t>=x.t[0]&&t<(x.tUK||x.t)[1]);
   if(i!==PL.cur){PL.cur=i;PL.ex=e;plDraw(true)}else if(e!==PL.ex){PL.ex=e;plDraw(true)}}
 const fmtS=x=>{x=Math.max(0,Math.round(x));return Math.floor(x/60)+":"+String(x%60).padStart(2,"0")};

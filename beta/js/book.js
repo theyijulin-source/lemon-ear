@@ -2,7 +2,8 @@
 /* ========== 多益單字書（test site only for now） ==========
    Content (book.json, dayNN.json, MP3) lives in Nicole's private GitHub repo and is read with a
    fine-grained token. Nothing from the book is ever committed to this public repo. */
-const BK={id:"toeic-hackers",name:"多益單字大全",total:1030,days:90};
+const BK={id:"toeic-hackers",name:"New TOEIC 新多益單字大全",total:1030,days:90};
+if(BETA){let ch=0;for(const c of cards)if(c.kind==="book"&&c.bk&&c.book!==BK.name){c.book=BK.name;ch=1}if(ch)saveCards()} /* book renamed */
 const bkCfg=()=>{const d={repo:"theyijulin-source/lemon-ear-data",tokenExp:"",dayStart:4,usOnly:false,lastSync:""};const b=settings.bk||(settings.bk={});for(const k in d)if(!(k in b))b[k]=d[k];return b};
 /* the token stays in its own key, so backups and copies never carry it */
 const bkToken=()=>DB.get("bk.token","");
@@ -391,7 +392,7 @@ const BK_PLANS=[
   {id:"D",name:"D・15 天實戰（20–24 分）",min:"約 2 小時",desc:"每天 2 個 Day，全部內容一次讀完，含滿分單字。"}];
 function bkSettingsHtml(){const c=bkCfg();const t=bkToken();const exp=c.tokenExp?daysBetween(today(),c.tokenExp):null;
   const st=bkPlan.start?`第 ${Math.min(BK.days,bkPlan.step+(bkPlan.last===today()?0:1))} / ${BK.days} 天・預計 ${md(bkFinishDate())} 完成`:"還沒開始";
-  return `<details class="box fold" id="bkFold"><summary><b>多益 ${BTAG}</b><span class="small muted">${st}</span></summary>
+  return `<details class="box fold" id="bkFold"><summary><b>書本 - ${esc(BK.name)} ${BTAG}</b><span class="small muted">${st}</span></summary>
   <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:14px">
    <div><b>進度計畫</b>
     <div class="list" style="margin-top:6px">${BK_PLANS.map(p=>`<details class="bkplan"><summary class="srow"><span class="t"><b>${esc(p.name)}</b><span>${p.min}／天</span></span><span class="small ${p.on?"okc":"muted"}">${p.on?"✓ 使用中":"之後開放"}</span></summary><span class="small muted" style="display:block;padding:0 14px 10px">${esc(p.desc)}</span></details>`).join("")}</div>

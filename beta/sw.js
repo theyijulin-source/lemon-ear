@@ -2,7 +2,7 @@
    Only the app's own files are cached. Lesson audio, dictionary lookups and fonts
    come from other sites and always go straight to the network. */
 const IS_BETA = /\/beta\/$/.test(new URL(self.registration.scope).pathname);
-const VERSION = (IS_BETA ? "beta-" : "") + "lemon-ear-v47";
+const VERSION = (IS_BETA ? "beta-" : "") + "lemon-ear-v48";
 const SHELL = [
   "./", "index.html", "css/app.css", "js/app1.js", "js/app2.js", "js/app3.js",
   "manifest.webmanifest", "icons/favicon.svg", "icons/apple-touch-icon.png",
@@ -26,6 +26,8 @@ self.addEventListener("fetch", e => {
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
+  // Audio goes straight to the network: iPhone Safari asks for byte ranges and fails to play media answered by the service worker.
+  if (req.headers.has("range") || req.destination === "audio" || /\.(mp3|m4a|wav|aac)$/i.test(url.pathname)) return;
   // Network first (and past the browser cache), so a new version shows up on the next open; cached copy when offline.
   e.respondWith(
     fetch(req, { cache: "no-cache" })

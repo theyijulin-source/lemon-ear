@@ -375,3 +375,17 @@ label.small{display:flex;flex-direction:column;gap:4px}
 #side .nbadge{position:static;margin-left:auto}
 body.hasmini .fab{bottom:calc(156px + env(safe-area-inset-bottom))}
 @media(min-width:900px){body.hasmini .fab{bottom:100px}}
+/* book player (v1.46): fixed top block, small option buttons */
+.plhead{position:sticky;top:0;z-index:5;background:var(--bg);padding-bottom:8px;display:flex;flex-direction:column;gap:8px;border-bottom:1px solid var(--line)}
+.plopts{display:flex;flex-wrap:wrap;gap:6px}
+.plsel.sm{min-height:32px;padding:4px 8px;font-size:13px;width:auto;border-radius:999px}
+.plrep{display:flex;gap:6px;flex-wrap:wrap}
+.plrep .chip{min-height:32px;font-size:13px}
+.plbar{display:flex;align-items:center;gap:8px}
+.plbar input{flex:1;accent-color:var(--acc)}
+.plhead .plctl{gap:18px}
+.plhead .plctl .icon{width:44px;height:44px}
+.plhead .plbig{width:54px;height:54px}
+.plw.dim .t b,.plw.dim .t span{opacity:.6}
+.bkw{cursor:pointer}.bkw.sel{background:var(--hi);border-radius:4px}
+.rbtns button[disabled]{opacity:.45}

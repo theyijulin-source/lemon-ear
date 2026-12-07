@@ -759,7 +759,7 @@ function viewSettings(){
    ${BETA?bkSettingsHtml():""}
    ${BETA?`<a class="box srow" href="#/locktest" style="text-decoration:none;color:inherit;margin-bottom:10px"><span class="t"><b>鎖螢幕播放測試 ${BTAG}</b><span class="small muted">測試 iPhone 關螢幕後會不會繼續播</span></span><span aria-hidden="true">›</span></a>`:""}
    ${BETA?`<details class="box fold"><summary><b>只在測試站的功能 ${BTAG}</b><span class="small muted">${BETA_ONLY.length} 項</span></summary><ul class="small" style="margin:6px 0 2px;padding-left:20px;line-height:1.7">${BETA_ONLY.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><span class="small muted">說「上正式站」後才會出現在正式站。</span></details>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear ${BETA?"v1.43":"v1.41"}${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear ${BETA?"v1.43.1":"v1.41"}${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   const cp=$("#sCopy");if(cp)cp.onclick=()=>{if(!confirm("用正式站的資料蓋掉測試站的資料？"))return;
     Object.keys(localStorage).filter(k=>k.startsWith("elb.")&&!k.startsWith("elb.bk.")).forEach(k=>localStorage.removeItem(k)); /* the book (token, plan, content) stays */
     let n=0;Object.keys(localStorage).filter(k=>k.startsWith("el.")).forEach(k=>{localStorage.setItem("elb."+k.slice(3),localStorage.getItem(k));n++});

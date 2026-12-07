@@ -59,8 +59,10 @@ function bkSync(force){if(bkSyncing)return bkSyncing;
 /* ---------- audio: kept on the phone (today + next Day), dropped after 14 days unused, 100 MB at most ---------- */
 let bkAud=DB.get("bk.aud",{});
 const bkUrls={};
-async function bkBlob(path,fetchIt){let b=await IDB.get("bk:"+path).catch(()=>null);
-  if(!b&&fetchIt){b=await gh(path,true);await IDB.put("bk:"+path,b)}
+/* iPhone only plays a blob that says it is audio; GitHub sends it as a plain file */
+const asMp3=b=>b&&b.type!=="audio/mpeg"?new Blob([b],{type:"audio/mpeg"}):b;
+async function bkBlob(path,fetchIt){let b=asMp3(await IDB.get("bk:"+path).catch(()=>null));
+  if(!b&&fetchIt){b=asMp3(await gh(path,true));await IDB.put("bk:"+path,b)}
   if(b){bkAud[path]={used:today(),size:b.size};DB.set("bk.aud",bkAud)}return b}
 async function bkUrl(path,fetchIt=true){if(bkUrls[path])return bkUrls[path];
   try{const b=await bkBlob(path,fetchIt);return b?bkUrls[path]=URL.createObjectURL(b):""}catch(e){return ""}}
@@ -77,17 +79,20 @@ const bkAudSize=()=>Object.values(bkAud).reduce((s,m)=>s+(m.size||0),0);
 /* word clips: US then UK (or US only) from the 基本型 MP3; phone voice when the file isn't here */
 const bkAu=new Audio();bkAu.preload="auto";bkAu.setAttribute("playsinline","");
 let bkEnd=0,bkTick=null;
-function bkStopClip(){bkEnd=0;clearInterval(bkTick);bkAu.pause()}
+function bkStopClip(){bkEnd=0;clearInterval(bkTick);bkAu.pause();bkAu.muted=false}
 function bkPlayRange(url,a,b){if(PL.on&&!PL.paused)plPause();try{stopEngine()}catch(e){}
-  if(bkAu.src!==url)bkAu.src=url;bkEnd=b;clearInterval(bkTick);
-  const go=()=>{bkAu.currentTime=a;bkAu.play().catch(()=>{})};
-  if(bkAu.readyState>=1)go();else bkAu.addEventListener("loadedmetadata",go,{once:true});
-  bkTick=setInterval(()=>{if(bkEnd&&bkAu.currentTime>=bkEnd){bkStopClip()}},40)}
+  clearInterval(bkTick);bkEnd=b;
+  if(bkAu.src!==url){bkAu.src=url;bkAu.load()}
+  if(bkAu.readyState>=1){bkAu.currentTime=a;bkAu.muted=false;bkAu.play().catch(()=>{})}
+  else{/* play() has to happen inside the tap on iPhone: start muted, jump and unmute once the file is open */
+    bkAu.muted=true;bkAu.play().catch(()=>{});
+    bkAu.addEventListener("loadedmetadata",()=>{bkAu.currentTime=a;bkAu.muted=false;bkAu.play().catch(()=>{})},{once:true})}
+  bkTick=setInterval(()=>{if(bkEnd&&!bkAu.muted&&bkAu.currentTime>=bkEnd){bkStopClip()}},40)}
 function bkSay(day,w){const D=bkDay(day);const p=D&&D.audio&&D.audio.basic&&D.audio.basic.path;const t=w.t||{};
   const seg=bkCfg().usOnly?t.us:t.usuk;const u=p&&bkUrls[p];
   if(u&&seg){bkPlayRange(u,seg[0],seg[1]);return}
   if(p&&seg)bkUrl(p).then(x=>{if(x)bkPlayRange(x,seg[0],seg[1]);else tts(w.w)});else tts(w.w)}
-function bkPrime(days){for(const d of days){const D=bkDay(d);const p=D&&D.audio&&D.audio.basic&&D.audio.basic.path;if(p)bkUrl(p,false)}}
+function bkPrime(days){for(const d of days){const D=bkDay(d);if(!D||!D.audio)continue;for(const k of ["basic","deep"]){const p=(D.audio[k]||{}).path;if(p)bkUrl(p,k==="basic")}}}
 
 /* ---------- cards ---------- */
 function bkMakeCard(day,w){let c=bkCardOf(day,w.n);if(c)return c;
@@ -225,7 +230,7 @@ function viewBook(){cleanup=()=>{};
   if(!tok){V().innerHTML=`<div class="wrap" style="max-width:640px">${head}<div class="box" style="padding:18px;display:flex;flex-direction:column;gap:10px"><b>先連上你的私人資料</b><span class="small muted">書本內容和原音放在你自己的私人 GitHub repo。到設定頁貼上 token，就會自動下載。</span><a class="btn" href="#/settings" style="align-self:flex-start">去設定</a></div></div>`;return}
   if(!bkBook){V().innerHTML=`<div class="wrap" style="max-width:640px">${head}<div class="box empty">${mascot(80,"listen")}<b style="color:var(--text)">正在下載書本內容…</b></div></div>`;
     bkSync(true).then(ok=>{if(location.hash==="#/book"&&bkBook)viewBook();else if(!ok&&location.hash==="#/book")V().querySelector(".empty b").textContent="下載失敗，請到設定確認 token"});return}
-  const T=bkTodayInfo();const s=T.s;const learned=cards.filter(x=>x.kind==="book").length;
+  const T=bkTodayInfo();const s=T.s;bkPrime([s.day]);const learned=cards.filter(x=>x.kind==="book").length;
   const behind=bkBehind();const pct=Math.round(bkPlan.step/BK.days*100);
   const have=(bkBook.days||[]).map(x=>x.day);
   V().innerHTML=`<div class="wrap" style="max-width:640px">${head}
@@ -272,15 +277,18 @@ function plStartToday(){const sess=DB.get("bk.sess",null);const d=sess&&sess.dat
   PL.day=s.day;PL.scope="today";PL.ver=s.round===2?"deep":"basic";plLoad(true)}
 async function plLoad(autoplay){const D=bkDay(PL.day);if(!D){toast("這個 Day 還沒加入");return}
   PL.words=plWords();[PL.a,PL.b]=plRange();PL.loops=0;
-  const p=D.audio[PL.ver].path;let u=bkUrls[p];
-  if(!u){/* keep the tap's permission to play: start the element now, swap in the file when it's here */
-    plAu.muted=true;plAu.src=bkUrls[(D.audio.basic||{}).path]||"";plAu.play().catch(()=>{});
-    toast("準備原音中…");u=await bkUrl(p);plAu.muted=false;if(!u){toast("沒有網路，原音還沒存到手機");return}}
-  if(plAu.src!==u)plAu.src=u;PL.on=true;
-  const go=()=>{plAu.currentTime=PL.a;plAu.playbackRate=PL.rate;if(autoplay)plPlay()};
-  if(plAu.readyState>=1)go();else plAu.addEventListener("loadedmetadata",go,{once:true});
+  const p=D.audio[PL.ver].path;const u=bkUrls[p];
+  if(!u){toast("準備原音中…");const x=await bkUrl(p);if(!x){toast("沒有網路，原音還沒存到手機");return}
+    PL.on=true;PL.paused=true;plAu.src=x;plAu.load();plMedia();plDraw();toast("原音準備好了，請按播放");return}
+  PL.on=true;
+  if(plAu.src!==u){plAu.src=u;plAu.load()}
+  plAu.playbackRate=PL.rate;
+  if(autoplay){/* start inside the tap; jump to the range start once the file is open */
+    if(plAu.readyState>=1)plPlay();
+    else{plAu.play().catch(()=>{});PL.paused=false;plAu.addEventListener("loadedmetadata",()=>{plAu.currentTime=PL.a;plAu.playbackRate=PL.rate;plPlay()},{once:true})}}
+  else if(plAu.readyState>=1)plAu.currentTime=PL.a;else plAu.addEventListener("loadedmetadata",()=>{plAu.currentTime=PL.a},{once:true});
   plMedia();plDraw()}
-function plPlay(){bkStopClip();try{stopEngine()}catch(e){}if(plAu.currentTime<PL.a-0.5||plAu.currentTime>PL.b)plAu.currentTime=PL.a;
+function plPlay(){bkStopClip();try{stopEngine()}catch(e){}if(plAu.readyState>=1&&(plAu.currentTime<PL.a-0.5||plAu.currentTime>PL.b))plAu.currentTime=PL.a;
   plAu.play().then(()=>{PL.paused=false;plDraw()}).catch(()=>toast("播不出來，請再按一次播放"));
   clearInterval(PL.timer);PL.timer=setInterval(plTick,200)}
 function plPause(){plAu.pause();PL.paused=true;clearInterval(PL.timer);plDraw()}
@@ -298,7 +306,7 @@ function plMedia(){if(!("mediaSession" in navigator))return;const ms=navigator.m
 function plDraw(light){bkMini();if(location.hash!=="#/player")return;
   if(light){$$(".plw").forEach((el,i)=>el.classList.toggle("on",i===PL.cur));const el=$(".plw.on");if(el)el.scrollIntoView({block:"nearest",behavior:"smooth"});return}
   viewPlayer()}
-function viewPlayer(){cleanup=()=>{};
+function viewPlayer(){cleanup=()=>{};bkPrime([PL.day]);
   const D=bkDay(PL.day);const have=(bkBook&&bkBook.days||[]).map(x=>x.day);
   const opt=(id,cur,arr)=>`<select id="${id}" class="plsel">${arr.map(([v,l])=>`<option value="${v}" ${String(v)===String(cur)?"selected":""}>${l}</option>`).join("")}</select>`;
   V().innerHTML=`<div class="wrap" style="max-width:640px"><header class="page-h" style="flex-direction:row;align-items:center;gap:8px"><a class="back" href="#/book" aria-label="回書本">${ICON.back}</a><h1 style="flex:1">整天連續播 ${BTAG}</h1></header>

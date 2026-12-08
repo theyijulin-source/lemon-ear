@@ -8,10 +8,9 @@ const bkCfg=()=>{const d={repo:"theyijulin-source/lemon-ear-data",tokenExp:"",da
 /* the token stays in its own key, so backups and copies never carry it */
 const bkToken=()=>DB.get("bk.token","");
 let bkBook=DB.get("bk.book",null);
-function bkMeta(){if(!bkBook)return;BK.name=bkBook.title||"";BK.short=bkBook.short||"";BK.total=bkBook.total||0;BK.days=bkBook.planDays||90;
-  if(bkBook.verBasic)BK.verBasic=bkBook.verBasic;if(bkBook.verDeep)BK.verDeep=bkBook.verDeep;BK.plans=bkBook.plans||[];
+function bkMeta(){if(!bkBook)return;BK.name=bkBook.title||"";BK.short=bkBook.short||"";BK.total=bkBook.total||0;
+  if(bkBook.verBasic)BK.verBasic=bkBook.verBasic;if(bkBook.verDeep)BK.verDeep=bkBook.verDeep;BK.plans=bkBook.plans||[];BK.planNote=bkBook.planNote||"";BK.days=bkPlanDays();
   let ch=0;for(const c of cards)if(c.kind==="book"&&c.bk&&BK.name&&c.book!==BK.name){c.book=BK.name;ch=1}if(ch)saveCards()}
-bkMeta();
 /* the book shows only with a token on this phone and a book.json it downloaded (an expired token still counts) */
 const bkOn=()=>BETA&&!!bkToken()&&!!(bkBook&&bkBook.title);
 function bkGate(){const on=bkOn();document.documentElement.classList.toggle("f-book",on);
@@ -19,21 +18,41 @@ function bkGate(){const on=bkOn();document.documentElement.classList.toggle("f-b
   if(on&&i<0)BETA_ONLY.unshift(L);if(!on&&i>=0)BETA_ONLY.splice(i,1);return on}
 const bkDays={};
 function bkDay(n){if(!(n in bkDays))bkDays[n]=DB.get("bk.day."+n,null);return bkDays[n]}
-let bkPlan=Object.assign({start:null,step:0,last:null,ro:null},DB.get("bk.plan",{}));
+let bkPlan=Object.assign({start:null,step:0,last:null,ro:null,plan:null},DB.get("bk.plan",{}));
 const bkSavePlan=()=>DB.set("bk.plan",bkPlan);
 
-/* ---------- plan: 90 study days ----------
-   1–60: half a Day each (book order), new cards = ● Part 5/6 words of that half
-   61–90: one whole Day each, new cards = ○ Part 7 words, ● cards show examples and tips */
-function bkSeg(d){d=Math.max(1,Math.min(BK.days,d));
-  if(d<=60){const day=Math.ceil(d/2),half=d%2?1:2;return {d,day,half,round:1}}
-  return {d,day:d-60,half:0,round:2}}
-function bkSegWords(s){const D=bkDay(s.day);if(!D)return [];const w=D.words;
-  return s.half===1?w.slice(0,Math.ceil(w.length/2)):s.half===2?w.slice(Math.ceil(w.length/2)):w}
+/* ---------- plans: described in the private book.json ----------
+   plan.stages = [{days, per (Days per study day: 0.5 = half a Day, 1, 2), cards (parts that become new cards),
+   play (parts heard in the player and used in the quiz), full (card back opens examples and tips), ver (basic|deep), name}]
+   Each stage goes through the whole book once. Cards already made are never learned again. */
+const BK_DEF=[{days:60,per:0.5,cards:["56"],play:["56"],full:false,ver:"basic",name:"第一輪"},{days:30,per:1,cards:["56","7"],play:["56","7"],full:true,ver:"deep",name:"第二輪"}];
+function bkPlanObj(){const ps=BK.plans||[];return ps.find(p=>p.id===bkPlan.plan)||ps.find(p=>p.on)||ps[0]||{id:"def"}}
+const bkStages=(p=bkPlanObj())=>p&&p.stages&&p.stages.length?p.stages:BK_DEF;
+const bkPlanDays=p=>bkStages(p).reduce((a,x)=>a+x.days,0);
+function bkSeg(d,p){const sts=bkStages(p);d=Math.max(1,Math.min(bkPlanDays(p),d));
+  let i=d-1,k=0;while(k<sts.length-1&&i>=sts[k].days){i-=sts[k].days;k++}
+  const st=sts[k];let parts;
+  if(st.per<1)parts=[{day:Math.floor(i/2)+1,half:i%2+1}];
+  else{const n=Math.max(1,Math.round(st.per));parts=Array.from({length:n},(_,j)=>({day:i*n+j+1,half:0}))}
+  return {d,round:k+1,st,parts,days:parts.map(x=>x.day),day:parts[0].day,half:parts[0].half}}
+function bkPartWords(day,half){const D=bkDay(day);if(!D)return [];const w=D.words,h=Math.ceil(w.length/2);
+  return half===1?w.slice(0,h):half===2?w.slice(h):w}
+const bkSegItems=s=>s.parts.flatMap(p=>bkPartWords(p.day,p.half).map(w=>({day:p.day,w})));
+const bkSegHave=s=>s.days.every(d=>!!bkDay(d));
 const bkCardOf=(day,n)=>cards.find(c=>c.kind==="book"&&c.bk&&c.bk.day===day&&c.bk.n===n);
-function bkNewWords(s){return bkSegWords(s).filter(w=>(s.round===1?w.part==="56":w.part==="7")&&!bkCardOf(s.day,w.n))}
-const bkSegLabel=s=>`Day ${s.day}${s.half===1?" 前半":s.half===2?" 後半":""}`;
-const bkRound=()=>bkPlan.step>=60?2:1;
+const bkNewWords=s=>bkSegItems(s).filter(x=>s.st.cards.includes(x.w.part)&&!bkCardOf(x.day,x.w.n));
+const bkSegLabel=s=>s.parts.length>1?`Day ${s.days[0]}–${s.days[s.days.length-1]}`:`Day ${s.day}${s.half===1?" 前半":s.half===2?" 後半":""}`;
+const bkCur=()=>bkSeg(bkPlan.step+1);
+const bkPlanShort=p=>String((p||bkPlanObj()).name||"").split("（")[0];
+/* switch plan: keep every card, start at the first study day that still has words to learn */
+function bkSwitchPlan(id){const p=(BK.plans||[]).find(x=>x.id===id);if(!p)return;
+  const tot=bkPlanDays(p);let step=0;
+  for(let d=1;d<=tot;d++){const s=bkSeg(d,p);if(!bkSegHave(s)||bkNewWords(s).length)break;step=d}
+  const doneBefore=Math.max(0,step-(bkPlan.last===today()?1:0));
+  bkPlan.plan=id;bkPlan.step=step;if(bkPlan.start||step)bkPlan.start=addDays(today(),-doneBefore);bkSavePlan();BK.days=tot;
+  const ss=DB.get("bk.sess",null);if(ss&&ss.date===today()&&ss.stage!=="done"){ss.d=step+1;if(ss.stage!=="review")ss.stage="new";DB.set("bk.sess",ss)}
+  bkCacheAudio().catch(()=>{})}
+bkMeta();
 
 /* a study session is kept for the day so leaving and coming back carries on */
 function bkSess(){let s=DB.get("bk.sess",null);
@@ -43,7 +62,7 @@ function bkSess(){let s=DB.get("bk.sess",null);
   return s}
 const bkSaveSess=s=>DB.set("bk.sess",s);
 const bkReviewOnly=()=>bkPlan.ro===today();
-function bkBehind(){if(!bkPlan.start)return 0;const should=daysBetween(bkPlan.start,today());const done=bkPlan.step-(bkPlan.last===today()?1:0);return Math.max(0,should-done)}
+function bkBehind(){if(!bkPlan.start)return 0;const should=daysBetween(bkPlan.start,today());const done=Math.max(0,bkPlan.step-(bkPlan.last===today()?1:0));return Math.max(0,should-done)}
 function bkFinishDate(){const left=BK.days-bkPlan.step-(bkPlan.last===today()?0:1);return addDays(today(),Math.max(0,left))}
 
 /* ---------- private repo ---------- */
@@ -77,11 +96,10 @@ async function bkBlob(path,fetchIt){let b=asMp3(await IDB.get("bk:"+path).catch(
   if(b){bkAud[path]={used:today(),size:b.size};DB.set("bk.aud",bkAud)}return b}
 async function bkUrl(path,fetchIt=true){if(bkUrls[path])return bkUrls[path];
   try{const b=await bkBlob(path,fetchIt);return b?bkUrls[path]=URL.createObjectURL(b):""}catch(e){return ""}}
-const bkVer=()=>bkRound()===2?"deep":"basic";
-async function bkCacheAudio(){const s=bkSeg(bkPlan.step+1);
-  for(const day of [s.day,s.day+1]){const D=bkDay(day);if(!D||!D.audio)continue;
+async function bkCacheAudio(){const s=bkCur(),nx=bkSeg(bkPlan.step+2);const deep=s.st.full||s.st.ver==="deep";
+  for(const day of [...new Set([...s.days,...nx.days])]){const D=bkDay(day);if(!D||!D.audio)continue;
     const p=(D.audio.basic||{}).path;if(p&&!bkAud[p])await bkUrl(p).catch(()=>"");
-    if(bkRound()===2){const q=(D.audio.deep||{}).path;if(q&&!bkAud[q])await bkUrl(q).catch(()=>"")}}
+    if(deep){const q=(D.audio.deep||{}).path;if(q&&!bkAud[q])await bkUrl(q).catch(()=>"")}}
   const keep=Object.entries(bkAud).sort((a,b)=>a[1].used<b[1].used?1:-1);let tot=0;
   for(const [p,m] of keep){tot+=m.size||0;if(daysBetween(m.used,today())>14||tot>100*1048576){await IDB.del("bk:"+p);delete bkAud[p];if(bkUrls[p]){URL.revokeObjectURL(bkUrls[p]);delete bkUrls[p]}}}
   DB.set("bk.aud",bkAud)}
@@ -161,7 +179,7 @@ function cardFlow(opts){
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="small muted">${esc(info)}</span>${learn?'<span class="tag">新字</span>':isNew?'<span class="tag">回想</span>':""}</div>
       <div class="rword">${listen&&!shown?`<span class="muted" style="font-size:15px">聽聽看，這是什麼字？</span>`:`<span class="en">${esc(word)}</span><span class="muted" style="font-size:14px">${esc((isNew?w.pos:c.pos)||"")} ${(isNew?w.ipa:c.ipa)?"["+esc(isNew?w.ipa:c.ipa)+"]":""}</span>`}
        <button class="icon" id="rSay" aria-label="播放發音" style="margin-top:6px;width:48px;height:48px">${ICON.spk}</button></div>
-      ${shown?(book?bkBack(isNew?{zh:w.zh}:c,w,learn||bkRound()===2):`<div style="height:1px;background:var(--line)"></div><span style="font-size:22px;font-weight:700;color:var(--acc);text-align:center">${esc(c.zh||"")}</span>${c.ex?`<span class="en" style="font-style:italic;color:var(--muted);text-align:center">${esc(c.ex)}</span>`:""}`)
+      ${shown?(book?bkBack(isNew?{zh:w.zh}:c,w,learn||bkCur().st.full):`<div style="height:1px;background:var(--line)"></div><span style="font-size:22px;font-weight:700;color:var(--acc);text-align:center">${esc(c.zh||"")}</span>${c.ex?`<span class="en" style="font-style:italic;color:var(--muted);text-align:center">${esc(c.ex)}</span>`:""}`)
        :`<div style="flex:1"></div><button class="btn block" id="rShow">看答案</button>`}
      </div>
      ${learn?`<div class="rbtns" style="display:grid;grid-template-columns:1fr 2fr"><button id="rPrev" ${hist.length?"":"disabled"}><b>‹ 上一個</b><span>${hist.length?"回上一個字":"已經是第一個"}</span></button><button class="yes" id="rNext"><b>${dL+1<tL?"下一個 ›":"開始回想"}</b><span>${dL+1<tL?"看完今天的新字，會再回想一次":"翻卡想想看意思"}</span></button></div>`:shown?`<div class="rbtns"><button class="no" data-g="0"><b>忘了</b><span>${isNew?"等一下再出現":gradeLabel(c,0)}</span></button><button data-g="1"><b>模糊</b><span>${isNew?"明天":gradeLabel(c,1)}</span></button><button class="yes" data-g="2"><b>記得</b><span>${isNew?"明天":gradeLabel(c,2)}</span></button></div>`:""}
@@ -183,7 +201,7 @@ function cardFlow(opts){
 
 /* ---------- quiz ---------- */
 function shuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
-function bkQuizItems(s,words){const D=bkDay(s.day);if(!D)return [];const pool=D.words.filter(x=>s.round!==1||x.part==="56");
+function bkQuizItems(s,words){const pool=s.days.flatMap(d=>(bkDay(d)||{words:[]}).words).filter(x=>s.st.play.includes(x.part));if(!pool.length)return [];
   const out=[];
   for(const w of shuffle(words).slice(0,10)){
     const others=shuffle(pool.filter(x=>x.n!==w.n&&x.pos===w.pos)).concat(shuffle(pool.filter(x=>x.n!==w.n&&x.pos!==w.pos)));
@@ -216,21 +234,21 @@ function quizFlow(items,onDone,back){document.body.classList.add("full");let i=0
 function bkTodayInfo(){const sess=DB.get("bk.sess",null);const fresh=!sess||sess.date!==today();
   const d=fresh?bkPlan.step+1:sess.d;const s=bkSeg(d);
   const due=dueCards().length;const ro=fresh?(bkPlan.last&&daysBetween(bkPlan.last,today())>3):bkReviewOnly();
-  const nw=ro||!bkDay(s.day)?0:bkNewWords(s).length;
+  const nw=ro||!bkSegHave(s)?0:bkNewWords(s).length;
   const doneToday=!fresh&&sess.stage==="done";
-  return {s,due,nw,ro,doneToday,have:!!bkDay(s.day),min:Math.max(1,Math.round((due*9+nw*40)/60+(nw?4:0)))}}
+  return {s,due,nw,ro,doneToday,have:bkSegHave(s),min:Math.max(1,Math.round((due*9+nw*40)/60+(nw?4:0)))}}
 function viewToday(){
   if(!bkBook){go("#/book");return}
-  const sess=bkSess();const s=bkSeg(sess.d);bkPrime([s.day]);
+  const sess=bkSess();const s=bkSeg(sess.d);bkPrime(s.days);
   const back="#/book";
-  const toNew=()=>{sess.stage=bkReviewOnly()||!bkDay(s.day)?"done":"new";bkSaveSess(sess);viewToday()};
+  const toNew=()=>{sess.stage=bkReviewOnly()||!bkSegHave(s)?"done":"new";bkSaveSess(sess);viewToday()};
   if(sess.stage==="review"){const due=dueCards().sort((a,b)=>a.due<b.due?-1:1);
     if(!due.length){toNew();return}
     cardFlow({items:due.map(c=>({c:c.id})),title:"今天・複習",back,onDone:st=>{sess.rv+=st.n;sess.rvOk+=st.ok;sess.forgot.push(...st.forgot);toNew()}});return}
   if(sess.stage==="new"){const nw=bkNewWords(s);
     if(!nw.length){sess.stage="quiz";bkSaveSess(sess);viewToday();return}
-    cardFlow({items:[...nw.map(w=>({nw:{day:s.day,w},learn:true})),...nw.map(w=>({nw:{day:s.day,w}}))],title:"今天・"+bkSegLabel(s),back,onDone:st=>{sess.nw+=nw.length;sess.forgot.push(...st.forgot);sess.stage="quiz";bkSaveSess(sess);viewToday()}});return}
-  if(sess.stage==="quiz"){const learned=bkSegWords(s).filter(w=>(s.round===1?w.part==="56":true)&&bkCardOf(s.day,w.n));
+    cardFlow({items:[...nw.map(x=>({nw:x,learn:true})),...nw.map(x=>({nw:x}))],title:"今天・"+bkSegLabel(s),back,onDone:st=>{sess.nw+=nw.length;sess.forgot.push(...st.forgot);sess.stage="quiz";bkSaveSess(sess);viewToday()}});return}
+  if(sess.stage==="quiz"){const learned=bkSegItems(s).filter(x=>s.st.play.includes(x.w.part)&&bkCardOf(x.day,x.w.n)).map(x=>x.w);
     const items=bkQuizItems(s,learned);if(!items.length){bkCount(sess);sess.stage="done";bkSaveSess(sess);viewToday();return}
     quizFlow(items,r=>{sess.qz+=r.n;sess.qzOk+=r.ok;bkCount(sess);sess.stage="done";bkSaveSess(sess);viewToday()},back);return}
   viewSummary(sess)}
@@ -238,7 +256,7 @@ function bkCount(sess){if(sess.counted)return;sess.counted=true;
   if(!bkReviewOnly()){if(!bkPlan.start)bkPlan.start=today();bkPlan.step=Math.min(BK.days,bkPlan.step+1);bkPlan.last=today()}
   bkSavePlan();logToday("reviewed",0);logToday("bookDay")}
 function viewSummary(sess){cleanup=()=>{};document.body.classList.remove("full");
-  const next=bkSeg(bkPlan.step+1);const canMore=bkPlan.step<BK.days&&!!bkDay(next.day)&&!bkReviewOnly();
+  const next=bkSeg(bkPlan.step+1);const canMore=bkPlan.step<BK.days&&bkSegHave(next)&&!bkReviewOnly();
   const mins=Math.max(1,Math.round((Date.now()-sess.t0)/60000));
   const rate=sess.rv?Math.round(sess.rvOk/sess.rv*100)+"%":"—";
   const forgot=[...new Set(sess.forgot)];
@@ -264,18 +282,18 @@ function viewBook(){cleanup=()=>{};
   if(!tok){V().innerHTML=`<div class="wrap" style="max-width:640px">${head}<div class="box" style="padding:18px;display:flex;flex-direction:column;gap:10px"><b>先連上你的私人資料</b><span class="small muted">書本內容和原音放在你自己的私人 GitHub repo。到設定頁貼上 token，就會自動下載。</span><a class="btn" href="#/settings" style="align-self:flex-start">去設定</a></div></div>`;return}
   if(!bkBook){V().innerHTML=`<div class="wrap" style="max-width:640px">${head}<div class="box empty">${mascot(80,"listen")}<b style="color:var(--text)">正在下載書本內容…</b></div></div>`;
     bkSync(true).then(ok=>{if(location.hash==="#/book"&&bkBook)viewBook();else if(!ok&&location.hash==="#/book")V().querySelector(".empty b").textContent="下載失敗，請到設定確認 token"});return}
-  const T=bkTodayInfo();const s=T.s;bkPrime([s.day]);const learned=cards.filter(x=>x.kind==="book").length;
+  const T=bkTodayInfo();const s=T.s;bkPrime(s.days);const learned=cards.filter(x=>x.kind==="book").length;
   const behind=bkBehind();const pct=Math.round(bkPlan.step/BK.days*100);
   const have=(bkBook.days||[]).map(x=>x.day);
   V().innerHTML=`<div class="wrap" style="max-width:640px">${head}
    ${exp!=null&&exp<=14?`<div class="warn">${ICON.shield}<span>${exp<0?"私人 repo 的 token 已經過期，現在用手機上已有的內容；要拿新的 Day 請到設定貼上新 token。":`私人 repo 的 token 再 ${exp} 天到期，記得到 GitHub 建一把新的貼到設定。`}</span></div>`:""}
    <div class="box bktoday">
-    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">今天　第 ${Math.min(s.d,BK.days)} 天</b><span class="small muted">${esc(BK.short)}・第${s.round===1?"一":"二"}輪</span></div>
-    <span class="small muted">${T.ro?"隔了幾天沒讀，今天先只複習":T.have?`${bkSegLabel(s)}・${esc(bkDay(s.day).title||"")}`:`Day ${s.day} 還沒加入，先只複習`}${behind&&!T.ro?`・<span style="color:var(--err)">落後 ${behind} 天</span>`:""}</span>
+    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">今天　第 ${Math.min(s.d,BK.days)} 天</b><span class="small muted">${esc(BK.short)}${s.st.name?"・"+esc(s.st.name):""}</span></div>
+    <span class="small muted">${T.ro?"隔了幾天沒讀，今天先只複習":T.have?`${bkSegLabel(s)}・${esc(s.days.map(d=>bkDay(d).title||"").join("、"))}`:`${bkSegLabel(s)} 還沒加入，先只複習`}${behind&&!T.ro?`・<span style="color:var(--err)">落後 ${behind} 天</span>`:""}</span>
     <div class="bknums" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><b>${T.due}</b><span>複習</span></div><div><b>${T.doneToday?0:T.nw}</b><span>新字</span></div></div>
     ${T.doneToday?`<a class="btn block" href="#/today">看今天的結果</a>`:`<a class="btn block" href="#/today">今天的學習</a>`}
     ${T.have?`<button class="ghost block" id="bListen">${ICON.play} 聽全部語音</button>`:""}
-    <div style="display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>總進度</span><span class="muted">第 ${bkPlan.step} / ${BK.days} 天・預計 ${md(bkFinishDate())} 讀完</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div>
+    <div style="display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>總進度・<a href="#/settings">${esc(bkPlanShort())}</a></span><span class="muted">第 ${bkPlan.step} / ${BK.days} 天・預計 ${md(bkFinishDate())} 讀完</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div>
    </div>
    <p class="note" style="margin-top:14px">內容更新：${c.lastSync?new Date(c.lastSync).toLocaleString("zh-TW",{hour12:false,month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"—"}・<a href="#" id="bSync">重新檢查</a></p>
   </div>`;
@@ -301,12 +319,13 @@ function viewReviewAll(){cleanup=()=>{};
 /* ---------- 整天連續播 ---------- */
 const plAu=new Audio();plAu.preload="auto";plAu.setAttribute("playsinline","");
 const PL={on:false,paused:true,day:1,scope:"today",ver:"basic",rep:0,rate:1,sleep:0,sleepAt:0,a:0,b:0,words:[],loops:0,timer:null,cur:-1};
-function plWords(){const s=bkSeg(DB.get("bk.sess",{}).date===today()?DB.get("bk.sess",{}).d:bkPlan.step+1);
-  const D=bkDay(PL.day);if(!D)return [];const ws=PL.scope==="today"&&PL.day===s.day?bkSegWords(s):D.words;return bkRound()===1?ws.filter(w=>w.part==="56"):ws}
+function plSeg(){const ss=DB.get("bk.sess",{});return bkSeg(ss.date===today()?ss.d:bkPlan.step+1)}
+function plWords(){const s=plSeg();const D=bkDay(PL.day);if(!D)return [];const p=s.parts.find(x=>x.day===PL.day);
+  const ws=PL.scope==="today"&&p?bkPartWords(p.day,p.half):D.words;return ws.filter(w=>s.st.play.includes(w.part))}
 function plRange(){const ws=PL.words;const k=PL.ver==="deep"?"deep":"word";if(!ws.length||!ws[0].t)return [0,0];
   return [Math.max(0,ws[0].t[k][0]-0.3),ws[ws.length-1].t[k][1]+0.3]}
 function plStartToday(){const sess=DB.get("bk.sess",null);const d=sess&&sess.date===today()?sess.d:bkPlan.step+1;const s=bkSeg(d);
-  PL.day=s.day;PL.scope="today";PL.ver=s.round===2?"deep":"basic";PL.started=false;plLoad(false)}
+  PL.day=s.day;PL.scope="today";PL.ver=s.st.ver==="deep"?"deep":"basic";PL.started=false;plLoad(false)}
 async function plLoad(autoplay){const D=bkDay(PL.day);if(!D){toast("這個 Day 還沒加入");return}
   PL.words=plWords();[PL.a,PL.b]=plRange();PL.loops=0;
   const p=D.audio[PL.ver].path;const u=bkUrls[p];
@@ -349,7 +368,7 @@ function plDraw(light){bkMini();if(location.hash!=="#/player")return;
   viewPlayer()}
 function viewPlayer(){cleanup=()=>{};bkPrime([PL.day]);
   if(!PL.on&&bkBook){if(!PL.words.length)plStartToday()}
-  const D=bkDay(PL.day);const have=(bkBook&&bkBook.days||[]).map(x=>x.day);const s1=bkSeg(bkPlan.step+1);
+  const D=bkDay(PL.day);const have=(bkBook&&bkBook.days||[]).map(x=>x.day);const s1=plSeg();
   const opt=(id,cur,arr,label)=>`<select id="${id}" class="plsel sm" aria-label="${label}">${arr.map(([v,l])=>`<option value="${v}" ${String(v)===String(cur)?"selected":""}>${l}</option>`).join("")}</select>`;
   const len=Math.max(0,PL.b-PL.a);const pos=Math.max(0,Math.min(len,plAu.currentTime-PL.a));
   V().innerHTML=`<div class="wrap" style="max-width:640px">
@@ -361,8 +380,8 @@ function viewPlayer(){cleanup=()=>{};bkPrime([PL.day]);
     <div class="plctl"><button class="icon" id="pPrev" aria-label="上一個字">${ICON.prev}</button><button class="plbig" id="pPlay" aria-label="${PL.paused?"播放":"暫停"}">${PL.paused?ICON.play:ICON.pause}</button><button class="icon" id="pNext" aria-label="下一個字">${ICON.next}</button></div>`}
    </div>
    ${!D?`<div class="box empty">這個 Day 還沒加入</div>`:`
-   <div class="box list" style="margin-top:10px">${PL.words.map((w,i)=>`<button class="srow plw ${i===PL.cur?"on":""} ${s1.round===1&&w.part!=="56"?"dim":""}" data-pw="${i}"><span class="small muted" style="width:22px">${w.n}</span><span class="t"><b class="en">${esc(w.w)}</b><span>${PL.ver==="deep"&&w.pos?`<i class="muted">${esc(w.pos)}</i> `:""}${esc(w.zh)}</span>${PL.ver==="deep"?(w.ex||[]).map((x,j)=>`<span class="plex ${i===PL.cur&&j===PL.ex?"on":""}" data-wi="${i}" data-ei="${j}"><i class="en">${esc(x.en)}</i><br>${esc(x.zh)}</span>`).join(""):""}</span><span class="small muted">${w.part==="56"?"●":"○"}</span></button>`).join("")}</div>
-   <p class="note" style="margin:14px 0 30px">按 ▶ 從頭連續播（鎖定螢幕也會繼續）；點一個字只唸那個字。${s1.round===1?"第一輪只播 ● 的字，○ 的字會跳過。":""}</p>`}</div>`;
+   <div class="box list" style="margin-top:10px">${PL.words.map((w,i)=>`<button class="srow plw ${i===PL.cur?"on":""} ${s1.st.play.includes(w.part)?"":"dim"}" data-pw="${i}"><span class="small muted" style="width:22px">${w.n}</span><span class="t"><b class="en">${esc(w.w)}</b><span>${PL.ver==="deep"&&w.pos?`<i class="muted">${esc(w.pos)}</i> `:""}${esc(w.zh)}</span>${PL.ver==="deep"?(w.ex||[]).map((x,j)=>`<span class="plex ${i===PL.cur&&j===PL.ex?"on":""}" data-wi="${i}" data-ei="${j}"><i class="en">${esc(x.en)}</i><br>${esc(x.zh)}</span>`).join(""):""}</span><span class="small muted">${w.part==="56"?"●":"○"}</span></button>`).join("")}</div>
+   <p class="note" style="margin:14px 0 30px">按 ▶ 從頭連續播（鎖定螢幕也會繼續）；點一個字只唸那個字。${s1.st.play.length===1?"這個階段只播 ● 的字，○ 的字會跳過。":""}${s1.parts.length>1?`今天的範圍有 ${s1.parts.length} 個 Day，聽完一個 Day 請在上面換下一個。`:""}</p>`}</div>`;
   if(!D)return;
   const re=()=>{PL.words=plWords();[PL.a,PL.b]=plRange();PL.loops=0;PL.cur=-1};
   $("#pPlay").onclick=()=>{if(!PL.on||!plAu.src){plLoad(true);return}PL.paused?plPlay():plPause()};
@@ -417,7 +436,8 @@ function bkSettingsHtml(){if(!bkOn())return "";const c=bkCfg();const t=bkToken()
   return `<details class="box fold" id="bkFold"><summary><b>書本 - ${esc(BK.name)} ${BTAG}</b><span class="small muted">${st}</span></summary>
   <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:14px">
    <div><b>進度計畫</b>
-    <div class="list" style="margin-top:6px">${BK.plans.map(p=>`<details class="bkplan"><summary class="srow"><span class="t"><b>${esc(p.name)}</b><span>${p.min}／天</span></span><span class="small ${p.on?"okc":"muted"}">${p.on?"✓ 使用中":"之後開放"}</span></summary><span class="small muted" style="display:block;padding:0 14px 10px">${esc(p.desc)}</span></details>`).join("")}</div>
+    <div class="list" style="margin-top:6px">${BK.plans.map(p=>{const on=p.id===bkPlanObj().id;return `<details class="bkplan"><summary class="srow"><span class="t"><b>${esc(p.name)}</b><span>${esc(p.min||"")}／天・共 ${bkPlanDays(p)} 天</span></span><span class="small ${on?"okc":"muted"}">${on?"✓ 使用中":"可以改用"}</span></summary><div style="padding:0 14px 12px;display:flex;flex-direction:column;gap:8px"><span class="small muted">${esc(p.desc)}</span>${on?"":`<button class="mini" data-plan="${esc(p.id)}" style="align-self:flex-start">改用這個計畫</button>`}</div></details>`}).join("")}</div>
+    <p class="note" style="margin-top:6px">換計畫時，已經學過的字和複習進度都保留，只把還沒學的內容照新計畫重排天數，之後也可以換回來。${esc(BK.planNote||"")}</p>
    </div>
    <div class="list">
     <div class="srow"><span class="t"><b>每天幾點換日</b><span>這個時間以前讀的，還算前一天</span></span><select id="bkDs" class="plsel">${[0,1,2,3,4,5,6].map(h=>`<option value="${h}" ${h===c.dayStart?"selected":""}>${h===0?"半夜 12 點":"凌晨 "+h+" 點"}</option>`).join("")}</select></div>
@@ -433,6 +453,9 @@ function bkSettingsBind(){const c=bkCfg();if(!$("#bkSave"))return;
     if(ok)DB.set("bk.book",bkBook=null);$("#bkMsg").textContent="讀不到，請確認 repo 和 token"};
   const off=$("#bkOff");if(off)off.onclick=()=>{if(!confirm("清掉這台裝置上的 token？書本會先藏起來，學習進度會保留，重新貼上就會回來。"))return;DB.set("bk.token","");PL.on&&plStop();bkGate();viewSettings()};
   if(!$("#bkDs"))return;
+  $$("[data-plan]").forEach(b=>b.onclick=()=>{const p=BK.plans.find(x=>x.id===b.dataset.plan);if(!p)return;
+    if(!confirm(`改用「${p.name}」？\n已經學過的字和複習進度都會保留，只把還沒學的內容照新計畫重排天數。之後可以再換回來。`))return;
+    bkSwitchPlan(p.id);toast(`已改用 ${bkPlanShort(p)}，接下來從 ${bkSegLabel(bkCur())} 開始`);viewSettings();const f=$("#bkFold");if(f)f.open=true});
   $("#bkDs").onchange=e=>{c.dayStart=+e.target.value;saveSettings()};
   $("#bkUs").onchange=e=>{c.usOnly=e.target.checked;saveSettings()};
   $("#bkClr").onclick=async()=>{for(const p of Object.keys(bkAud))await IDB.del("bk:"+p);bkAud={};DB.set("bk.aud",bkAud);toast("清掉了，用到時會再下載");viewSettings()}}

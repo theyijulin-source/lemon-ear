@@ -430,3 +430,36 @@ html:not(.f-book) [data-nav="book"]{display:none!important}
 .brgrp .mini svg,.brdet .mini svg{width:14px;height:14px}
 .brhide{color:var(--acc)!important}
 .brtog{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin:10px 2px 0}
+/* 瀏覽頁照 UI 規畫第 9、10 張 */
+.brhead{display:flex;align-items:center;gap:8px;padding:8px 0 4px}
+.brhead h1{font-size:19px;margin:0;display:flex;align-items:center;gap:6px}
+.brplan{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:0 12px;min-height:44px;display:flex;align-items:center;justify-content:space-between;text-decoration:none;color:var(--text);font-size:14px;margin:10px 0}
+.brsearch{display:flex;align-items:center;gap:8px;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:0 12px;min-height:44px;color:var(--muted)}
+.brsearch input{border:0;outline:0;font-size:15px;flex:1;min-width:0;background:transparent;font-family:inherit;color:var(--text)}
+.brgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.brday{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:10px;text-decoration:none;color:var(--text);display:flex;flex-direction:column;gap:4px;min-height:44px}
+.brday.cur{border:2px solid var(--btn)}
+.brday.off{background:var(--seg);border-color:transparent;color:var(--muted)}
+.brdt{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brdn{font-size:11px;color:var(--muted)}
+.brpb{height:4px;background:var(--track);border-radius:2px;position:relative;overflow:hidden}
+.brpb i{position:absolute;left:0;top:0;bottom:0;background:var(--btn);border-radius:2px}
+.brtest{grid-column:1/-1;border:1px dashed var(--dash);border-radius:12px;padding:8px 12px;font-size:13px;color:var(--dark);display:flex;justify-content:space-between;gap:8px}
+.brplay{width:44px;height:44px;border-radius:50%;background:var(--btn);color:var(--btntxt);border:0;display:grid;place-items:center;flex:none}
+.brplay svg{width:18px;height:18px}
+.brseg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--seg);border-radius:12px;padding:3px;margin:8px 0}
+.brseg button{border:0;background:none;padding:7px 0;font-size:13px;color:var(--text);border-radius:9px;min-height:36px;font-family:inherit}
+.brseg button.on{background:var(--btn);color:var(--btntxt);font-weight:700}
+.brchips{margin-bottom:6px}
+.brlist{background:var(--paper);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.brlist>*+*{border-top:1px solid var(--line2)}
+.brw{font-size:18px!important;font-weight:600}
+.brpart{font-size:12px;color:var(--dark)}
+.brmain .t .brzh{font-size:13px;color:var(--text)}
+.brmain .t .brsl{font-size:11px;color:var(--muted)}
+.brunt{color:var(--err)}
+.brbtn{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--paper);display:grid;place-items:center;flex:none;font-size:18px;color:var(--dark);margin-left:4px}
+.brbtn svg{width:16px;height:16px}
+.brunbar{width:100%;border:0;background:var(--errbg);color:var(--err);border-radius:12px;padding:8px 12px;font-size:13px;display:flex;justify-content:space-between;align-items:center;margin:4px 0 10px;min-height:40px;font-family:inherit}
+.brck{padding:14px;display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.brck ol{margin:0;padding-left:22px;line-height:1.9}

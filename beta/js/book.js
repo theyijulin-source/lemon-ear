@@ -186,6 +186,7 @@ function cardFlow(opts){
     </div>`;
     const say=()=>{if(book&&w)bkSay(day,w);else sayWord(l,word)};
     $("#rSay").onclick=say;
+    const bx=$(".rv .topbar .back");if(bx)bx.onclick=e=>{e.preventDefault();ac.abort();go(opts.back||"#/book")}; /* same hash as the page behind (複習 tab) would do nothing */
     const nx=$("#rNext");if(nx)nx.onclick=()=>{hist.push(q.shift());done++;dL++;shown=false;draw()};
     const pv=$("#rPrev");if(pv)pv.onclick=()=>{if(!hist.length)return;q.unshift(hist.pop());done--;dL--;draw()};
     $$(".bkw").forEach(el=>el.onclick=e=>{e.stopPropagation();bkWordPop(el)});

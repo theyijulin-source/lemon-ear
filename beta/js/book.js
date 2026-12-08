@@ -297,10 +297,10 @@ function viewBook(){cleanup=()=>{};
     ${T.have?`<button class="ghost block" id="bListen">${ICON.play} 聽全部語音</button>`:""}
     <div style="display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>總進度・<a href="#/settings">${esc(bkPlanShort())}</a></span><span class="muted">第 ${bkPlan.step} / ${BK.days} 天・預計 ${md(bkFinishDate())} 讀完</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div>
    </div>
-   <div class="bklinks"><a class="ghost" href="#/browse" id="bBrowse"><b>瀏覽單字</b><span>選 Day・篩選・搜尋・編輯</span></a><a class="ghost" href="#/browse/${s.day}" id="bFull"><b>${esc(BK.fullName)}</b><span>看字表、聽原音</span></a></div>
+   <a class="ghost block bkbrowse" href="#/browse" id="bBrowse"><b>瀏覽單字</b><span>選 Day・篩選・搜尋・編輯・${esc(BK.fullName)}</span></a>
    <p class="note" style="margin-top:14px">內容更新：${c.lastSync?new Date(c.lastSync).toLocaleString("zh-TW",{hour12:false,month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"—"}・<a href="#" id="bSync">重新檢查</a></p>
   </div>`;
-  $("#bBrowse").onclick=()=>{BR.q=""};$("#bFull").onclick=()=>{BR.tab="full";BR.day=s.day;BR.st="all";BR.open=null};
+  $("#bBrowse").onclick=()=>{BR.q=""};
   const L1=$("#bListen");if(L1)L1.onclick=()=>{plStartToday();go("#/player")};
   $("#bSync").onclick=e=>{e.preventDefault();toast("檢查中…");bkSync(true).then(ok=>{if(ok){toast("已是最新內容");viewBook()}})};
   bkSync(false).then(ok=>{if(ok&&location.hash==="#/book"&&!$(".bkfresh"))0})}

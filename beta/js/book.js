@@ -3,21 +3,21 @@
    Everything about the book (name, plans, words, MP3) lives in the user's private GitHub repo and is read
    with a fine-grained token. This public code names no book: the book tab and its settings only appear
    once book.json has been downloaded with a working token. Never write the book's name in this repo. */
-const BK={name:"",short:"",total:0,days:90,verBasic:"基本型",verDeep:"深入型",plans:[]};
+const BK={name:"",short:"",fullName:"延伸單字",total:0,days:90,verBasic:"基本型",verDeep:"深入型",plans:[]};
 const bkCfg=()=>{const d={repo:"theyijulin-source/lemon-ear-data",tokenExp:"",dayStart:4,usOnly:false,lastSync:""};const b=settings.bk||(settings.bk={});for(const k in d)if(!(k in b))b[k]=d[k];return b};
 /* the token stays in its own key, so backups and copies never carry it */
 const bkToken=()=>DB.get("bk.token","");
 let bkBook=DB.get("bk.book",null);
 function bkMeta(){if(!bkBook)return;BK.name=bkBook.title||"";BK.short=bkBook.short||"";BK.total=bkBook.total||0;
-  if(bkBook.verBasic)BK.verBasic=bkBook.verBasic;if(bkBook.verDeep)BK.verDeep=bkBook.verDeep;BK.plans=bkBook.plans||[];BK.planNote=bkBook.planNote||"";BK.days=bkPlanDays();
+  if(bkBook.verBasic)BK.verBasic=bkBook.verBasic;if(bkBook.verDeep)BK.verDeep=bkBook.verDeep;BK.plans=bkBook.plans||[];BK.planNote=bkBook.planNote||"";BK.fullName=bkBook.fullName||"延伸單字";BK.days=bkPlanDays();
   let ch=0;for(const c of cards)if(c.kind==="book"&&c.bk&&BK.name&&c.book!==BK.name){c.book=BK.name;ch=1}if(ch)saveCards()}
 /* the book shows only with a token on this phone and a book.json it downloaded (an expired token still counts) */
 const bkOn=()=>BETA&&!!bkToken()&&!!(bkBook&&bkBook.title);
 function bkGate(){const on=bkOn();document.documentElement.classList.toggle("f-book",on);
-  const L="書本分頁（今天的學習、小測、聽全部語音、雜誌和書本一起複習）";const i=BETA_ONLY.indexOf(L);
+  const L="書本分頁（今天的學習、單字小故事、小測、聽全部語音、瀏覽單字和編輯、延伸單字表、雜誌和書本一起複習）";const i=BETA_ONLY.indexOf(L);
   if(on&&i<0)BETA_ONLY.unshift(L);if(!on&&i>=0)BETA_ONLY.splice(i,1);return on}
 const bkDays={};
-function bkDay(n){if(!(n in bkDays))bkDays[n]=DB.get("bk.day."+n,null);return bkDays[n]}
+function bkDay(n){if(!(n in bkDays)){bkDays[n]=DB.get("bk.day."+n,null);if(typeof bkEdits==="function")bkEdits(bkDays[n])}return bkDays[n]}
 let bkPlan=Object.assign({start:null,step:0,last:null,ro:null,plan:null},DB.get("bk.plan",{}));
 const bkSavePlan=()=>DB.set("bk.plan",bkPlan);
 
@@ -81,7 +81,7 @@ function bkSync(force){if(bkSyncing)return bkSyncing;
     const ls=await gh("books");const dir=Array.isArray(ls)&&(ls.find(x=>x.type==="dir")||{}).name;if(!dir)throw new Error("404");
     const b=await gh(`books/${dir}/book.json`);
     for(const x of b.days||[]){const old=bkDay(x.day);if(old&&old._updated===x.updated&&!force)continue;
-      const d=await gh(x.file);d._updated=x.updated;bkDays[x.day]=d;DB.set("bk.day."+x.day,d)}
+      const d=await gh(x.file);d._updated=x.updated;DB.set("bk.day."+x.day,d);bkDays[x.day]=typeof bkEdits==="function"?bkEdits(d):d}
     bkBook=b;DB.set("bk.book",b);bkMeta();bkGate();c.lastSync=new Date().toISOString();saveSettings();
     await bkCacheAudio();return true}
   catch(e){toast(ghErr(e));return false}finally{bkSyncing=null}})()}
@@ -118,8 +118,8 @@ function bkPlayRange(url,a,b){if(PL.on&&!PL.paused)plPause();try{stopEngine()}ca
     bkAu.addEventListener("loadedmetadata",()=>{bkAu.currentTime=a;bkAu.muted=false;bkAu.play().catch(()=>{})},{once:true})}
   bkTick=setInterval(()=>{if(bkEnd&&!bkAu.muted&&bkAu.currentTime>=bkEnd){bkStopClip()}},40)}
 const bkWordSeg=w=>{const t=w.t||{};return bkCfg().usOnly?t.us:(t.w3||t.usuk)};
-function bkSay(day,w){const D=bkDay(day);const p=D&&D.audio&&D.audio.basic&&D.audio.basic.path;const t=w.t||{};
-  const seg=bkWordSeg(w);const u=p&&bkUrls[p];
+function bkSay(day,w,withZh){const D=bkDay(day);const full=w.src==="full";const a=D&&D.audio&&D.audio[full?"full":"basic"];const p=a&&a.path;const t=w.t||{};
+  const seg=full&&withZh&&!bkCfg().usOnly?t.all:bkWordSeg(w);const u=p&&bkUrls[p];
   if(u&&seg){bkPlayRange(u,seg[0],seg[1]);return}
   if(p&&seg)bkUrl(p).then(x=>{if(x)bkPlayRange(x,seg[0],seg[1]);else tts(w.w)});else tts(w.w)}
 function bkSayEx(day,w,i){const x=(w.ex||[])[i];if(!x)return;const D=bkDay(day);const p=D&&D.audio&&D.audio.deep&&D.audio.deep.path;
@@ -132,7 +132,7 @@ function bkPrime(days){for(const d of days){const D=bkDay(d);if(!D||!D.audio)con
 function bkMakeCard(day,w){let c=bkCardOf(day,w.n);if(c)return c;
   c={id:uid(),w:w.w,kind:"book",book:BK.name,unit:"Day "+day,bk:{day,n:w.n},zh:w.zh,pos:w.pos,ipa:w.ipa||"",ex:(w.ex[0]||{}).en||"",created:today(),due:null,step:0,reps:0,tag:w.part==="56"?"Part 5/6":"Part 7"};
   cards.push(c);saveCards();return c}
-const bkWordOf=c=>{const D=c.bk&&bkDay(c.bk.day);return D?D.words.find(x=>x.n===c.bk.n):null};
+const bkWordOf=c=>{const D=c.bk&&bkDay(c.bk.day);if(!D)return null;if(typeof c.bk.n==="string")return bkFullWord(c.bk.day,+c.bk.n.slice(1));return D.words.find(x=>x.n===c.bk.n)};
 const bkListen=c=>c.kind==="book"&&(c.step||0)>=3; /* interval of 4 days or more: sound only on the front */
 const stars=n=>n?" "+"★".repeat(n):"";
 const bkWrapEn=t=>t.split(/([A-Za-z][A-Za-z'’-]*)/).map((p,i)=>i%2?`<span data-w="${esc(p)}" class="bkw">${esc(p)}</span>`:esc(p)).join("");
@@ -172,7 +172,7 @@ function cardFlow(opts){
     const l=!book&&c.lessonId?lessons.find(x=>x.id===c.lessonId):null;
     const listen=!isNew&&bkListen(c)||(!isNew&&!book&&(c.step||0)>=3);
     const word=isNew?w.w:c.w;const pct=total?Math.round(done/total*100):0;
-    const info=book?`${BK.name}・Day ${day}${w?`・${w.part==="56"?"● Part 5/6":"○ Part 7"}${stars(w.star)}`:""}`:`${c.cat?c.cat+"・":""}${c.from||"雜誌"}`;
+    const info=book?`${BK.name}・Day ${day}${w?`・${w.part==="full"?BK.fullName:w.part==="56"?"● Part 5/6":"○ Part 7"}${stars(w.star)}`:""}`:`${c.cat?c.cat+"・":""}${c.from||"雜誌"}`;
     V().innerHTML=`<div class="wrap rv">
      <div class="topbar"><a class="back" href="${opts.back||"#/book"}" aria-label="結束">${ICON.close}</a><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13px"><b>${esc(opts.title)}${learn?"・新字":isNew?"・回想":""}</b><span class="muted">${learn?`${dL+1} / ${tL}`:`${Math.min(tR,done-dL+1)} / ${tR}`}</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div></div>
      <div class="box rcard">
@@ -241,10 +241,11 @@ function viewToday(){
   if(!bkBook){go("#/book");return}
   const sess=bkSess();const s=bkSeg(sess.d);bkPrime(s.days);
   const back="#/book";
-  const toNew=()=>{sess.stage=bkReviewOnly()||!bkSegHave(s)?"done":"new";bkSaveSess(sess);viewToday()};
+  const toNew=()=>{sess.stage=bkReviewOnly()||!bkSegHave(s)?"done":bkNewWords(s).length&&s.days.some(d=>(bkDay(d)||{}).story)?"story":"new";bkSaveSess(sess);viewToday()};
   if(sess.stage==="review"){const due=dueCards().sort((a,b)=>a.due<b.due?-1:1);
     if(!due.length){toNew();return}
     cardFlow({items:due.map(c=>({c:c.id})),title:"今天・複習",back,onDone:st=>{sess.rv+=st.n;sess.rvOk+=st.ok;sess.forgot.push(...st.forgot);toNew()}});return}
+  if(sess.stage==="story"){viewStory(s,()=>{sess.stage="new";bkSaveSess(sess);viewToday()},back);return}
   if(sess.stage==="new"){const nw=bkNewWords(s);
     if(!nw.length){sess.stage="quiz";bkSaveSess(sess);viewToday();return}
     cardFlow({items:[...nw.map(x=>({nw:x,learn:true})),...nw.map(x=>({nw:x}))],title:"今天・"+bkSegLabel(s),back,onDone:st=>{sess.nw+=nw.length;sess.forgot.push(...st.forgot);sess.stage="quiz";bkSaveSess(sess);viewToday()}});return}
@@ -295,8 +296,10 @@ function viewBook(){cleanup=()=>{};
     ${T.have?`<button class="ghost block" id="bListen">${ICON.play} 聽全部語音</button>`:""}
     <div style="display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>總進度・<a href="#/settings">${esc(bkPlanShort())}</a></span><span class="muted">第 ${bkPlan.step} / ${BK.days} 天・預計 ${md(bkFinishDate())} 讀完</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div>
    </div>
+   <div class="bklinks"><a class="ghost" href="#/browse" id="bBrowse"><b>瀏覽單字</b><span>任何一個 Day・篩選・搜尋・編輯</span></a><a class="ghost" href="#/browse" id="bFull"><b>${esc(BK.fullName)}</b><span>看字表、聽原音</span></a></div>
    <p class="note" style="margin-top:14px">內容更新：${c.lastSync?new Date(c.lastSync).toLocaleString("zh-TW",{hour12:false,month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"—"}・<a href="#" id="bSync">重新檢查</a></p>
   </div>`;
+  $("#bBrowse").onclick=()=>{BR.tab="main";BR.q=""};$("#bFull").onclick=()=>{BR.tab="full";BR.q=""};
   const L1=$("#bListen");if(L1)L1.onclick=()=>{plStartToday();go("#/player")};
   $("#bSync").onclick=e=>{e.preventDefault();toast("檢查中…");bkSync(true).then(ok=>{if(ok){toast("已是最新內容");viewBook()}})};
   bkSync(false).then(ok=>{if(ok&&location.hash==="#/book"&&!$(".bkfresh"))0})}

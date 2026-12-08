@@ -395,3 +395,38 @@ body.hasmini .fab{bottom:calc(156px + env(safe-area-inset-bottom))}
 
 html:not(.f-book) [data-nav="book"]{display:none!important}
 .bkhow summary{cursor:pointer;color:var(--acc)}
+/* 書本: 小故事、瀏覽頁、延伸單字表 */
+.bkst{color:var(--green);font-weight:700}
+.bkstory{padding:16px;display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.bkstory p{margin:0;font-size:16px;line-height:1.9}
+.bkstory .bkst{border-bottom:1.5px dotted var(--green);cursor:pointer}
+.bklinks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.bklinks a{display:flex;flex-direction:column;gap:2px;text-decoration:none;border-radius:16px;min-height:44px}
+.bklinks a span{font-size:12px;color:var(--muted)}
+.brfil{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:4px 0}
+.brow{display:flex;align-items:center;gap:2px;padding-right:6px}
+.brow.on{background:var(--hi)}
+.brow.open{background:var(--bg)}
+.brmain{flex:1;display:flex;align-items:center;gap:10px;padding:12px 6px 12px 12px;border:0;background:none;text-align:left;font:inherit;color:inherit;min-width:0;min-height:44px}
+.brmain .t{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}
+.brmain .t b{font-size:15px}
+.brmain .t span{font-size:13px;color:var(--muted)}
+.brn{width:22px;flex:none}
+.brmeta{text-align:right;flex:none;line-height:1.6}
+.brstar{color:#B8860B;margin-left:2px}
+.brst{font-size:11px;border-radius:999px;padding:0 7px;border:1px solid var(--line);white-space:nowrap}
+.brst.learning{border-color:var(--acc);color:var(--acc)}
+.brst.known{border-color:var(--green);color:var(--green)}
+.brun{font-size:11px;font-weight:500;color:var(--err);background:var(--errbg);border-radius:999px;padding:0 6px;font-family:inherit}
+.bradd{font-size:20px;color:var(--acc);width:44px;height:44px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.bradd.done{color:var(--green);font-size:16px}
+.brdet{padding:4px 14px 14px 44px;display:flex;flex-direction:column;gap:10px;background:var(--bg)}
+.brdet.bredit textarea{resize:vertical}
+.brnote{display:flex;flex-direction:column;gap:4px;background:var(--errbg);border-radius:10px;padding:8px 10px;font-size:13px}
+.brnote .mini{align-self:flex-start;margin-top:4px}
+.brgh{display:block;font-size:14px;margin:14px 2px 6px}
+.brgrp{display:flex;justify-content:space-between;align-items:center}
+.brgrp .mini{display:inline-flex;align-items:center;gap:4px;min-height:36px}
+.brgrp .mini svg,.brdet .mini svg{width:14px;height:14px}
+.brhide{color:var(--acc)!important}
+.brtog{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted);margin:10px 2px 0}

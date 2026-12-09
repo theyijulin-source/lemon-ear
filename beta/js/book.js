@@ -110,13 +110,16 @@ const bkAu=new Audio();bkAu.preload="auto";bkAu.setAttribute("playsinline","");
 let bkEnd=0,bkTick=null;
 function bkStopClip(){bkEnd=0;clearInterval(bkTick);bkAu.pause();bkAu.muted=false}
 function bkPlayRange(url,a,b){if(PL.on&&!PL.paused)plPause();try{stopEngine()}catch(e){}
-  clearInterval(bkTick);a=Math.max(0,a-0.15);bkEnd=b+0.08;
+  clearInterval(bkTick);a=Math.max(0,a-0.15);bkEnd=b+0.04;
   if(bkAu.src!==url){bkAu.src=url;bkAu.load()}
   if(bkAu.readyState>=1){bkAu.currentTime=a;bkAu.muted=false;bkAu.play().catch(()=>{})}
   else{/* play() has to happen inside the tap on iPhone: start muted, jump and unmute once the file is open */
     bkAu.muted=true;bkAu.play().catch(()=>{});
     bkAu.addEventListener("loadedmetadata",()=>{bkAu.currentTime=a;bkAu.muted=false;bkAu.play().catch(()=>{})},{once:true})}
-  bkTick=setInterval(()=>{if(bkEnd&&!bkAu.muted&&bkAu.currentTime>=bkEnd){bkStopClip()}},40)}
+  /* stop on time: near the end, a timer set from the time left stops it (iPhone runs the 40 ms check late, so the next word's start leaked in) */
+  let st=null;bkTick=setInterval(()=>{if(!bkEnd||bkAu.muted)return;const left=bkEnd-bkAu.currentTime;
+    if(left<=0){clearTimeout(st);bkStopClip();return}
+    if(left<0.5&&!st&&!bkAu.paused)st=setTimeout(()=>{st=null;if(bkEnd&&!bkAu.muted&&bkEnd-bkAu.currentTime<0.12)bkStopClip()},Math.max(0,(left-0.02)/(bkAu.playbackRate||1)*1000))},40)}
 const bkWordSeg=w=>{const t=w.t||{};return bkCfg().usOnly?t.us:(t.w3||t.usuk)};
 function bkSay(day,w,withZh){const D=bkDay(day);const full=w.src==="full";const a=D&&D.audio&&D.audio[full?"full":"basic"];const p=a&&a.path;const t=w.t||{};
   const seg=full&&withZh&&!bkCfg().usOnly?t.all:bkWordSeg(w);const u=p&&bkUrls[p];

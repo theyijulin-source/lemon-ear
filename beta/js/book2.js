@@ -17,10 +17,10 @@ function bkEdits(D){if(!D||!D.words)return D;
 function bkSaveEdit(day,n,e){const k=bkEdKey(day,n);if(e)bkEd[k]=e;else delete bkEd[k];DB.set("bk.edit",bkEd);bkEdits(bkDay(day))}
 const bkEdited=(day,n)=>{const e=bkEd[bkEdKey(day,n)];return !!e&&Object.keys(e).some(k=>k!=="ok")};
 /* 待確認: spots marked unsure when the book pages and the MP3 were turned into data */
-function bkUnsure(day,w){if(bkEd[bkEdKey(day,w.n)]&&bkEd[bkEdKey(day,w.n)].ok)return [];const r=[];
+function bkUnsure(day,w){if(!BETA)return [];if(bkEd[bkEdKey(day,w.n)]&&bkEd[bkEdKey(day,w.n)].ok)return [];const r=[];
   const us=Array.isArray(w.unsure)?w.unsure:w.unsure?[w.unsure]:[];for(const x of us)r.push(String(x));if(w.tNote)r.push("單字的原音時間由程式比對，可能要微調");
   (w.ex||[]).forEach((x,i)=>{if(x.tNote)r.push(`第 ${i+1} 個例句的原音時間由程式比對，可能要微調`)});return r}
-const bkFullUnsure=(day,i,it)=>it.tNote&&!(bkEd[bkEdKey(day,"f"+i)]||{}).ok?["原音時間由程式比對，可能要微調"]:[];
+const bkFullUnsure=(day,i,it)=>BETA&&it.tNote&&!(bkEd[bkEdKey(day,"f"+i)]||{}).ok?["原音時間由程式比對，可能要微調"]:[];
 
 /* ---------- extra word list (book.json fullName) items ---------- */
 function bkFullItems(day){const D=bkDay(day);if(!D||!D.full||!D.full.groups)return [];let i=0;
@@ -88,7 +88,7 @@ function brMainRow(r,showDay){const {day,w}=r;const k=bkEdKey(day,w.n);const ope
    ${w.ipa?`<span class="small muted">[${esc(w.ipa)}]${w.ipaUK?`　英 [${esc(w.ipaUK)}]`:""}</span>`:""}
    ${(w.ex||[]).map((x,i)=>`<div class="bkex"><button class="icon" data-ex="${k}:${i}" aria-label="唸例句">${ICON.spk}</button><span><i class="en">${bkWrapEn(x.en)}</i><br><span class="small muted">${esc(x.zh)}</span></span></div>`).join("")}
    ${bkRelHtml(w.rel)}${bkTipHtml(w.tip)}
-   ${un.length?`<div class="brnote"><b>待確認</b>${un.map(x=>`<span>${esc(x)}</span>`).join("")}<button class="mini" data-ok="${k}">確認沒問題</button></div>`:""}
+   ${un.length?`<div class="brnote"><b>待確認</b>${un.map(x=>`<span>${esc(x)}</span>`).join("")}</div>`:""}
    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="mini" data-edit="${k}">${ICON.edit} 編輯</button>${bkEdited(day,w.n)?`<span class="small muted">已改過</span>`:""}</div></div>`}
 function brEditForm(day,w){const o=w._o||w;const f=(id,lab,v,big)=>`<label class="small">${lab}${big?`<textarea id="${id}" class="inp" rows="3">${esc(v)}</textarea>`:`<input id="${id}" class="inp" value="${esc(v)}">`}</label>`;
   return `<div class="brdet bredit">
@@ -104,7 +104,7 @@ function brFullRow(r,showDay){const {day,i,it}=r;const k=bkEdKey(day,"f"+i);cons
     <span class="brsl">${c?`${(c.step||0)>=3?"熟了":"學習中"}${brDue(c)?"・"+brDue(c):""}`:"還沒學"}${un.length?`・<span class="brunt">原音時間待確認</span>`:""}</span></span></button>
    <button class="brbtn" data-fsay="${k}" aria-label="播放 ${esc(it.w)}">${ICON.spk}</button>
    ${c?"":`<button class="brbtn" data-fadd="${k}" aria-label="加入複習">＋</button>`}</div>
-   ${BR.open===k&&un.length?`<div class="brdet"><div class="brnote"><b>待確認</b>${un.map(x=>`<span>${esc(x)}</span>`).join("")}<button class="mini" data-ok="${k}">確認沒問題</button></div></div>`:""}`}
+   ${BR.open===k&&un.length?`<div class="brdet"><div class="brnote"><b>待確認</b>${un.map(x=>`<span>${esc(x)}</span>`).join("")}</div></div>`:""}`}
 
 /* 第 9 張：選 Day */
 function viewBrowse(){cleanup=()=>{brStop()};document.body.classList.remove("full");
@@ -183,7 +183,6 @@ function brBind(){const re=()=>brRedraw();
   $$("[data-add]").forEach(b=>b.onclick=()=>{const {day,w}=wOf(b.dataset.add);const c=bkMakeCard(day,w);c.due=today();saveCards();bkBadge();toast(`已加入複習：${w.w}`);re()});
   $$("[data-fsay]").forEach(b=>b.onclick=()=>{const {day,n}=parse(b.dataset.fsay);const w=bkFullWord(day,+n.slice(1));brStop();bkSay(day,w,true)});
   $$("[data-fadd]").forEach(b=>b.onclick=()=>{const {day,n}=parse(b.dataset.fadd);const c=bkMakeFullCard(day,+n.slice(1));bkBadge();toast(`已加入複習：${c.w}`);re()});
-  $$("[data-ok]").forEach(b=>b.onclick=()=>{const k=b.dataset.ok;const e=bkEd[k]||{};e.ok=true;bkEd[k]=e;DB.set("bk.edit",bkEd);toast("已確認");re()});
   $$("[data-edit]").forEach(b=>b.onclick=()=>{BR.edit=b.dataset.edit;re()});
   $$("[data-gplay]").forEach(b=>b.onclick=()=>{const g=b.dataset.gplay;if(BR.play&&BR.play.g===g&&BR.play.day===BR.day){brStop();re();return}brPlayGroup(BR.day,g)});
   const es=$("#eSave");if(es){const {day,w}=wOf(BR.edit);const o=w._o||w;

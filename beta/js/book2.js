@@ -56,7 +56,7 @@ function viewStory(s,onGo,back){document.body.classList.add("full");cleanup=()=>
   $("#stGo").onclick=()=>{try{hideTip()}catch(e){}onGo()}}
 
 /* ---------- 瀏覽頁 (UI 規畫第 9、10 張): #/browse = 選 Day，#/browse/N = 那個 Day ---------- */
-const BR={day:0,tab:"main",part:"all",star:false,st:"all",q:"",open:null,edit:null,hideZh:false,play:null,ans:false};
+const BR={shown:new Set(),day:0,tab:"main",part:"all",star:false,st:"all",q:"",open:null,edit:null,hideZh:false,play:null,ans:false};
 function brDays(){return (bkBook&&bkBook.days||[]).map(x=>x.day).filter(d=>bkDay(d))}
 function brMainRows(day){const D=bkDay(day);if(!D)return [];
   return D.words.filter(w=>{if(BR.part==="56"&&w.part!=="56")return false;if(BR.part==="7"&&w.part!=="7")return false;if(BR.star&&!w.star)return false;
@@ -98,9 +98,8 @@ function brEditForm(day,w){const o=w._o||w;const f=(id,lab,v,big)=>`<label class
    <span class="small muted">原本：${esc(o.zh)}</span>
    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="eSave">儲存</button><button class="ghost" id="eCancel">取消</button>${bkEdited(day,w.n)?`<button class="ghost danger" id="eReset">還原原本內容</button>`:""}</div></div>`}
 function brFullRow(r,showDay){const {day,i,it}=r;const k=bkEdKey(day,"f"+i);const un=bkFullUnsure(day,i,it);const c=bkCardOf(day,"f"+i);
-  const zhShow=!BR.hideZh||BR.open===k;
   return `<div class="brow ${BR.play&&BR.play.cur===k?"on":""}" data-k="${k}">
-   <button class="brmain" data-open="${k}"><span class="t"><span><b class="en brw">${esc(it.w)}</b>${showDay?` <span class="wbtag">Day ${day}</span>`:""}</span><span class="brzh">${esc(it.pos)} ${zhShow?esc(it.zh):`<span class="brhide">點一下看中文</span>`}</span>
+   <button class="brmain" data-open="${k}"><span class="t"><span><b class="en brw">${esc(it.w)}</b>${showDay?` <span class="wbtag">Day ${day}</span>`:""}</span><span class="brzh">${esc(it.pos)} <span class="zh ${BR.shown.has(k)?"shown":""}" data-zh="${k}">${esc(it.zh)}</span></span>
     <span class="brsl">${c?`${(c.step||0)>=3?"熟了":"學習中"}${brDue(c)?"・"+brDue(c):""}`:"還沒學"}${un.length?`・<span class="brunt">原音時間待確認</span>`:""}</span></span></button>
    <button class="brbtn" data-fsay="${k}" aria-label="播放 ${esc(it.w)}">${ICON.spk}</button>
    ${c?"":`<button class="brbtn" data-fadd="${k}" aria-label="加入複習">＋</button>`}</div>
@@ -136,16 +135,16 @@ function viewBrowse(){cleanup=()=>{brStop()};document.body.classList.remove("ful
 /* 第 10 張：一個 Day */
 function viewBrowseDay(n){cleanup=()=>{brStop()};document.body.classList.remove("full");
   const day=+n;const D=bkDay(day);if(!D){go("#/browse");return}
-  if(BR.day!==day){BR.day=day;BR.open=null;BR.edit=null;BR.st="all";BR.part="all";BR.star=false;BR.ans=false}
+  if(BR.day!==day){BR.shown.clear();BR.day=day;BR.open=null;BR.edit=null;BR.st="all";BR.part="all";BR.star=false;BR.ans=false}
   const tabs=[["story","小故事"],["main","主題單字"],["checkup","Checkup"],["full",BK.fullName.replace(/^多益/,"")]];
   let body="";
   if(BR.tab==="story")body=bkStoryHtml(D)||`<div class="box empty">這個 Day 沒有小故事</div>`;
   else if(BR.tab==="checkup")body=brCheckup(D);
   else if(BR.tab==="full"){const all=brFullRows(day);const groups=[...new Set(all.map(x=>x.g))];const unN=bkFullItems(day).filter(x=>bkFullUnsure(day,x.i,x.it).length).length;
     body=!bkFullItems(day).length?`<div class="box empty">這個 Day 的${esc(BK.fullName)}還沒加入</div>`:
-     brUnBar(unN)+`<label class="brtog"><input type="checkbox" id="brHide" ${BR.hideZh?"checked":""}> 遮住中文（點字才顯示，自己考自己）</label>`+
+     brUnBar(unN)+`<div class="brhz"><span class="small muted">先想意思，再點模糊的中文看答案</span><button class="chip ${BR.hideZh?"on":""}" id="hz" aria-pressed="${BR.hideZh}">遮住中文</button></div>`+
      groups.map(g=>{const rs=all.filter(x=>x.g===g);const playing=BR.play&&BR.play.g===g&&BR.play.day===day;
-      return `<div class="brgrp"><b class="brgh">${esc(g)} <span class="small muted">${rs.length} 個</span></b><button class="mini" data-gplay="${esc(g)}">${playing?ICON.stop+" 停止":ICON.play+" 聽這一組"}</button></div><div class="brlist">${rs.map(x=>brFullRow(x)).join("")}</div>`}).join("")+
+      return `<div class="brgrp"><b class="brgh">${esc(g)} <span class="small muted">${rs.length} 個</span></b><button class="mini" data-gplay="${esc(g)}">${playing?ICON.stop+" 停止":ICON.play+" 聽這一組"}</button></div><div class="brlist ${BR.hideZh?"hidezh":""}">${rs.map(x=>brFullRow(x)).join("")}</div>`}).join("")+
      (all.length?"":`<div class="box empty small">沒有符合的字</div>`)}
   else{const rows=brMainRows(day);const unN=D.words.filter(w=>bkUnsure(day,w).length).length;
     const chip=(on,attr,l)=>`<button class="chip ${on?"on":""}" ${attr} aria-pressed="${on}">${l}</button>`;
@@ -164,7 +163,7 @@ function viewBrowseDay(n){cleanup=()=>{brStop()};document.body.classList.remove(
   $$("[data-st]").forEach(b=>b.onclick=()=>{BR.st=BR.st===b.dataset.st?"all":b.dataset.st;viewBrowseDay(day)});
   const st=$("#brStar");if(st)st.onclick=()=>{BR.star=!BR.star;viewBrowseDay(day)};
   const ub=$("#brUn");if(ub)ub.onclick=()=>{BR.st=BR.st==="unsure"?"all":"unsure";viewBrowseDay(day)};
-  const hz=$("#brHide");if(hz)hz.onchange=e=>{BR.hideZh=e.target.checked;viewBrowseDay(day)};
+  const hz=$("#hz");if(hz)hz.onclick=()=>{BR.hideZh=!BR.hideZh;BR.shown.clear();brRedraw()};
   const ca=$("#ckAns");if(ca)ca.onclick=()=>{BR.ans=!BR.ans;brRedraw()};
   brBind()}
 function brUnBar(n){if(!n&&BR.st!=="unsure")return "";
@@ -174,6 +173,8 @@ function brCheckup(D){const ck=D.checkup;if(!ck)return `<div class="box empty">�
   for(const f of ck.fill||[])h+=`<div class="box brck"><b>填空</b><span class="small muted">選項：<span class="en">${f.choices.map(esc).join("・")}</span></span><ol>${f.items.map(([s,a])=>`<li class="en">${esc(s).replace("___",A?`<b class="okc">${esc(f.choices[a])}</b>`:"＿＿＿")}</li>`).join("")}</ol></div>`;
   return h+`<button class="ghost block" id="ckAns">${A?"藏起答案":"看答案"}</button><p class="note">先看書上的題目自己作答，再按「看答案」對答案。之後會做成可以直接作答、記分數。</p>`}
 function brBind(){const re=()=>brRedraw();
+  /* 遮住中文 (same as the magazine word list): the Chinese is blurred; tapping it shows that one only */
+  $$("[data-zh]").forEach(z=>z.addEventListener("click",e=>{if(!BR.hideZh||z.classList.contains("shown"))return;e.stopPropagation();e.preventDefault();z.classList.add("shown");BR.shown.add(z.dataset.zh)},true));
   const parse=k=>{const [d,n]=k.split(":");return {day:+d,n:n[0]==="f"?n:+n}};
   const wOf=k=>{const {day,n}=parse(k);return {day,w:bkDay(day).words.find(x=>x.n===n)}};
   $$("[data-open]").forEach(b=>b.onclick=()=>{const k=b.dataset.open;BR.open=BR.open===k?null:k;BR.edit=null;re()});

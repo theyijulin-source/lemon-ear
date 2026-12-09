@@ -428,8 +428,6 @@ html:not(.f-book) [data-nav="book"]{display:none!important}
 .brgrp{display:flex;justify-content:space-between;align-items:center}
 .brgrp .mini{display:inline-flex;align-items:center;gap:4px;min-height:36px}
 .brgrp .mini svg,.brdet .mini svg{width:14px;height:14px}
-.brhide{color:var(--acc)!important}
-.brtog{display:flex;gap:8px;align-items:center;font-size:calc(13px*var(--fs));color:var(--muted);margin:10px 2px 0}
 /* 瀏覽頁照 UI 規畫第 9、10 張 */
 .brhead{display:flex;align-items:center;gap:8px;padding:8px 0 4px}
 .brhead h1{font-size:calc(19px*var(--fs));margin:0;display:flex;align-items:center;gap:6px}
@@ -477,3 +475,7 @@ html:not(.f-book) [data-nav="book"]{display:none!important}
 .bktip{display:flex;flex-direction:column;gap:3px;line-height:1.6}
 .bkth{font-size:calc(14px*var(--fs));color:var(--text)}
 .bktip span{font-size:calc(14px*var(--fs))}
+/* 遮住中文：全站同一種做法（說明在左、chip 在右；中文模糊，點一下只顯示那一個） */
+.hidezh .zh.shown{filter:none;cursor:auto}
+.brhz{display:flex;align-items:center;gap:8px;margin:10px 2px 0}
+.brhz .small{flex:1}

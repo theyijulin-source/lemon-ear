@@ -80,8 +80,11 @@ function bkSync(force){if(bkSyncing)return bkSyncing;
   return bkSyncing=(async()=>{try{
     const ls=await gh("books");const dir=Array.isArray(ls)&&(ls.find(x=>x.type==="dir")||{}).name;if(!dir)throw new Error("404");
     const b=await gh(`books/${dir}/book.json`);
-    for(const x of b.days||[]){const old=bkDay(x.day);if(old&&old._updated===x.updated&&!force)continue;
-      const d=await gh(x.file);d._updated=x.updated;DB.set("bk.day."+x.day,d);bkDays[x.day]=d}
+    /* only Days that are new or whose "updated" changed are downloaded (a Day without "updated" is fetched again only on a manual check) */
+    const added=[],changed=[];
+    for(const x of b.days||[]){const old=bkDay(x.day);if(old&&(x.updated?old._updated===x.updated:!force))continue;
+      const d=await gh(x.file);d._updated=x.updated;DB.set("bk.day."+x.day,d);bkDays[x.day]=d;(old?changed:added).push(x.day)}
+    bkSync.news={added,changed};
     bkBook=b;DB.set("bk.book",b);bkMeta();bkGate();c.lastSync=new Date().toISOString();saveSettings();
     await bkCacheAudio();return true}
   catch(e){toast(ghErr(e));return false}finally{bkSyncing=null}})()}
@@ -325,7 +328,9 @@ function viewBook(){cleanup=()=>{};
   </div>`;
   $("#bBrowse").onclick=()=>{BR.q=""};
   const L1=$("#bListen");if(L1)L1.onclick=()=>{plStartToday();go("#/player")};
-  $("#bSync").onclick=e=>{e.preventDefault();toast("檢查中…");bkSync(true).then(ok=>{if(ok){toast("已是最新內容");viewBook()}})};
+  $("#bSync").onclick=e=>{e.preventDefault();toast("檢查中…");bkSync.news=null;bkSync(true).then(ok=>{if(!ok)return;
+    const n=bkSync.news||{added:[],changed:[]};const L=a=>"Day "+a.join("、");
+    toast(n.added.length||n.changed.length?[n.added.length?"新加入 "+L(n.added):"",n.changed.length?"已更新 "+L(n.changed):""].filter(Boolean).join("・"):"已是最新內容");viewBook()})};
   bkSync(false)}
 
 /* ---------- 複習 tab: one queue for magazine and book cards (book cards only while FEAT.magcards is off) ---------- */

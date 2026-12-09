@@ -385,6 +385,8 @@ function plTick(){if(!PL.on)return;const t=plAu.currentTime;
 const fmtS=x=>{x=Math.max(0,Math.round(x));return Math.floor(x/60)+":"+String(x%60).padStart(2,"0")};
 function plSeekShow(){const r=$("#pSeek");if(!r||r._drag)return;const v=Math.max(0,Math.min(PL.b-PL.a,plAu.currentTime-PL.a));r.value=v;const c=$("#pCur");if(c)c.textContent=fmtS(v)}
 plAu.addEventListener("ended",()=>{if(PL.on)plTick()});
+/* magazine audio starting (lesson, teacher's explanation, example clips) stops the book: never two sounds at once */
+[au,ex,clipAu].forEach(a=>a.addEventListener("play",()=>{if(PL.on&&!PL.paused)plPause();if(bkEnd||!bkAu.paused)bkStopClip()}));
 plAu.addEventListener("timeupdate",()=>{if(PL.on&&!PL.paused)plTick()}); /* keeps going while the screen is locked */
 function plJump(dir){const k=PL.ver==="deep"?"deep":"word";const i=Math.max(0,Math.min(PL.words.length-1,(PL.cur<0?0:PL.cur)+dir));const w=PL.words[i];if(w&&w.t)plAu.currentTime=w.t[k][0]}
 function plMedia(){if(!("mediaSession" in navigator))return;const ms=navigator.mediaSession;

@@ -748,9 +748,9 @@ function viewSettings(){
     <span class="small muted">「用語音辨識對時間」用的模型，存在這支手機的 Lemon Ear 資料裡，測試站和正式站共用。刪掉後課程不受影響，下次要用時會再問一次要不要下載。</span>
     <div><button class="ghost" id="asrDel" disabled>刪除語音辨識模型</button></div></div>
    </div></details>
-   ${BETA?bkPrivHtml()+bkSettingsHtml():""}
+   ${FEAT.book?bkPrivHtml()+bkSettingsHtml():""}
    ${BETA?`<details class="box fold"><summary><b>只在測試站的功能 ${BTAG}</b><span class="small muted">${BETA_ONLY.length} 項</span></summary><ul class="small" style="margin:6px 0 2px;padding-left:20px;line-height:1.7">${BETA_ONLY.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><span class="small muted">說「上正式站」後才會出現在正式站。</span></details>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear ${BETA?"v1.54.5":"v1.41"}${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear v1.55${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   (async()=>{const el=$("#asrSz"),btn=$("#asrDel");let n=0;
     try{if(await caches.has("transformers-cache")){const c=await caches.open("transformers-cache");for(const r of await c.keys()){const res=await c.match(r);const h=+res.headers.get("content-length");n+=h>0?h:(await res.blob()).size}}}catch(e){}
     if(!el)return;el.textContent=n?`約 ${(n/1048576).toFixed(0)} MB`:"沒有下載";btn.disabled=!n;
@@ -762,7 +762,7 @@ function viewSettings(){
     if(await relayOk(settings.relay)){m.style.color="var(--green)";m.textContent="可以用！"}
     else{m.style.color="var(--err)";m.textContent="連不上中繼站，請確認網址是 https:// 開頭的 workers.dev 網址"}};
   $$("[data-theme]").forEach(b=>b.onclick=()=>{settings.theme=b.dataset.theme;saveSettings();applyTheme();$$("[data-theme]").forEach(x=>x.setAttribute("aria-pressed",x===b))});
-  if(BETA)bkSettingsBind();
+  if(FEAT.book)bkSettingsBind();
   if($("#sImp")){
   $("#sImp").onclick=importLessons;
   $("#sExp").onclick=()=>{const l=lessons.find(x=>x.id===$("#sExpL").value);if(l)exportLesson(l)};

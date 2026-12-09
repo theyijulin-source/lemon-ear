@@ -395,7 +395,7 @@ body.hasmini .fab{bottom:calc(156px + env(safe-area-inset-bottom))}
 .plex .en{font-size:calc(14px*var(--fs));color:var(--text)}
 .plex.on{border-left-color:var(--acc);background:var(--paper);border-radius:4px}
 
-html:not(.f-book) [data-nav="book"]{display:none!important}
+html:not(.f-book) [data-nav="book"],html:not(.f-book):not(.f-magcards) [data-nav="review"]{display:none!important}
 .bkhow summary{cursor:pointer;color:var(--acc)}
 /* 書本: 小故事、瀏覽頁、延伸單字表 */
 .bkst{color:var(--green);font-weight:700}

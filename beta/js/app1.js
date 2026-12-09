@@ -5,7 +5,7 @@ const BETA=/\/beta\//.test(location.pathname);
 const PFX=BETA?"elb.":"el.";
 /* Features that aren't finished stay hidden */
 /* beta-only features: on for the test site, off on the real site. Promote = set the flag to true (or remove it), drop its BTAG and its BETA_ONLY line. */
-const FEAT={cards:BETA,magcards:false,drive:false,files:true,sync:BETA,dialog:BETA,asr2:BETA,tips:true};
+const FEAT={book:true,cards:true,magcards:false,drive:false,files:true,sync:BETA,dialog:BETA,asr2:BETA,tips:true};
 /* "Beta" mark next to features that are only on the test site. When a feature is promoted, remove its BTAG and its line in BETA_ONLY. */
 const BTAG=BETA?'<span class="btag" title="只在測試站">Beta</span>':"";
 const BETA_ONLY=["重新抓取音檔和單字","對話課（說話者名字、Conversation 標題）對時間","語音辨識改成每 20 秒一段、漏掉的句子放在前後句中間"];
@@ -79,7 +79,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const fmt=t=>{t=Math.max(0,t||0);return Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0")};
 const pad=n=>String(n).padStart(2,"0");
 const dstr=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
-const today=()=>dstr(new Date(Date.now()-(BETA?((typeof settings!=="undefined"&&settings.bk&&settings.bk.dayStart!=null)?settings.bk.dayStart:4):0)*36e5)); /* test site: a study day starts at 4 AM (設定) */
+const today=()=>dstr(new Date(Date.now()-(FEAT.book?((typeof settings!=="undefined"&&settings.bk&&settings.bk.dayStart!=null)?settings.bk.dayStart:4):0)*36e5)); /* test site: a study day starts at 4 AM (設定) */
 const addDays=(s,n)=>{const d=new Date(s+"T12:00:00");d.setDate(d.getDate()+n);return dstr(d)};
 const daysBetween=(a,b)=>Math.round((new Date(b+"T12:00:00")-new Date(a+"T12:00:00"))/864e5);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -336,11 +336,11 @@ async function doBackup(){
   if(!ok){download(name,JSON.parse(text));ok=true}
   settings.lastBackup=new Date().toISOString();saveSettings();toast("備份好了");return true}
 function backupDue(){const lb=settings.lastBackup;if(!lessons.length)return 0;const n=lb?daysBetween(lb.slice(0,10),today()):999;if(n<=7)return 0;if(settings.backupSnooze===today())return 0;return n}
-function backupObj(){return {format:"english-listening-backup",version:1,at:new Date().toISOString(),lessons,cards,settings,prog,log:actLog,...(BETA?{bkPlan:DB.get("bk.plan",null)}:{})}}
+function backupObj(){return {format:"english-listening-backup",version:1,at:new Date().toISOString(),lessons,cards,settings,prog,log:actLog,...(FEAT.book?{bkPlan:DB.get("bk.plan",null)}:{})}}
 async function restoreBackup(o){
   if(!o||o.format!=="english-listening-backup"){toast("這不是備份檔");return}
   if(!confirm(`還原備份（${(o.at||"").slice(0,10)}）？\n會用備份裡的課程、單字卡和進度，取代這台裝置現有的資料。`))return;
   lessons=o.lessons||[];cards=o.cards||[];prog=o.prog||{};actLog=o.log||{};settings=Object.assign(settings,o.settings||{});
-  if(BETA&&o.bkPlan){DB.set("bk.plan",o.bkPlan);DB.set("bk.sess",null)}
-  saveLessons();saveCards();saveProg();DB.set("log",actLog);saveSettings();applyTheme();toast("還原好了");BETA&&o.bkPlan?setTimeout(()=>location.reload(),600):render();
+  if(FEAT.book&&o.bkPlan){DB.set("bk.plan",o.bkPlan);DB.set("bk.sess",null)}
+  saveLessons();saveCards();saveProg();DB.set("log",actLog);saveSettings();applyTheme();toast("還原好了");FEAT.book&&o.bkPlan?setTimeout(()=>location.reload(),600):render();
 }

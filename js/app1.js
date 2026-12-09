@@ -5,11 +5,11 @@ const BETA=/\/beta\//.test(location.pathname);
 const PFX=BETA?"elb.":"el.";
 /* Features that aren't finished stay hidden */
 /* beta-only features: on for the test site, off on the real site. Promote = set the flag to true (or remove it), drop its BTAG and its BETA_ONLY line. */
-const FEAT={cards:false,drive:BETA,files:true,sync:BETA,dialog:BETA,asr2:BETA,tips:true};
+const FEAT={book:true,cards:true,magcards:false,drive:false,files:true,sync:BETA,dialog:BETA,asr2:BETA,tips:true};
 /* "Beta" mark next to features that are only on the test site. When a feature is promoted, remove its BTAG and its line in BETA_ONLY. */
 const BTAG=BETA?'<span class="btag" title="只在測試站">Beta</span>':"";
-const BETA_ONLY=["重新抓取音檔和單字","對話課（說話者名字、Conversation 標題）對時間","語音辨識改成每 20 秒一段、漏掉的句子放在前後句中間","Google Drive 音檔"];
-document.documentElement.classList.toggle("f-cards",FEAT.cards);document.documentElement.classList.toggle("f-drive",FEAT.drive);document.documentElement.classList.toggle("beta",BETA);
+const BETA_ONLY=["重新抓取音檔和單字","對話課（說話者名字、Conversation 標題）對時間","語音辨識改成每 20 秒一段、漏掉的句子放在前後句中間"];
+document.documentElement.classList.toggle("f-cards",FEAT.cards);document.documentElement.classList.toggle("f-drive",FEAT.drive);document.documentElement.classList.toggle("f-magcards",FEAT.magcards);document.documentElement.classList.toggle("beta",BETA);
 const DB={
   get(k,d){try{const v=localStorage.getItem(PFX+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(PFX+k,JSON.stringify(v));return true}catch(e){toast("儲存空間滿了，請先備份再刪掉一些課程");return false}}
@@ -79,7 +79,7 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const fmt=t=>{t=Math.max(0,t||0);return Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0")};
 const pad=n=>String(n).padStart(2,"0");
 const dstr=d=>d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
-const today=()=>dstr(new Date());
+const today=()=>dstr(new Date(Date.now()-(FEAT.book?((typeof settings!=="undefined"&&settings.bk&&settings.bk.dayStart!=null)?settings.bk.dayStart:4):0)*36e5)); /* test site: a study day starts at 4 AM (設定) */
 const addDays=(s,n)=>{const d=new Date(s+"T12:00:00");d.setDate(d.getDate()+n);return dstr(d)};
 const daysBetween=(a,b)=>Math.round((new Date(b+"T12:00:00")-new Date(a+"T12:00:00"))/864e5);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -238,7 +238,7 @@ function groupLessons(ls){const cats={};ls.forEach(l=>{const c=l.category||"其�
   return Object.entries(cats).map(([c,ms])=>({cat:c,months:Object.entries(ms).sort((a,b)=>b[0].localeCompare(a[0])).map(([k,arr])=>({key:k,lessons:arr}))}))}
 /* a small menu that slides up from the bottom */
 function actionSheet(title,acts){const ov=document.createElement("div");ov.className="modal sheetm";ov.setAttribute("role","dialog");ov.setAttribute("aria-modal","true");
-  ov.innerHTML=`<div class="sheet"><b style="font-size:15px">${esc(title)}</b>${acts.map((a,i)=>`<button class="${a.danger?"ghost danger":"ghost"}" data-a="${i}">${esc(a.label)}${a.beta?" "+BTAG:""}</button>`).join("")}<button class="mini" data-a="x" style="align-self:center">取消</button></div>`;
+  ov.innerHTML=`<div class="sheet"><b style="font-size:calc(15px*var(--fs))">${esc(title)}</b>${acts.map((a,i)=>`<button class="${a.danger?"ghost danger":"ghost"}" data-a="${i}">${esc(a.label)}${a.beta?" "+BTAG:""}</button>`).join("")}<button class="mini" data-a="x" style="align-self:center">取消</button></div>`;
   document.body.appendChild(ov);const end=()=>ov.remove();
   ov.onclick=e=>{const b=e.target.closest("[data-a]");if(e.target===ov||b&&b.dataset.a==="x"){end();return}if(b){end();acts[+b.dataset.a].run()}};
   const f=ov.querySelector("[data-a]");if(f)f.focus()}
@@ -261,10 +261,10 @@ function weekHtml(){const t=new Date();const dow=(t.getDay()+6)%7;let h="";let d
 function viewHome(){
   const q=reviewQueue();const due=dueCards().length;const nw=q.length-Math.min(due,q.length);
   const cats=[...new Set([...lessons.map(l=>l.category).filter(Boolean)])];
-  const books=[...new Set(cards.filter(c=>c.kind==="book").map(c=>c.book))];
+  const books=[...new Set(cards.filter(c=>c.kind==="book"&&!c.bk).map(c=>c.book))];
   if(homeFilter!=="全部"&&!cats.includes(homeFilter)&&!books.includes(homeFilter))homeFilter="全部";
   const d=new Date();
-  const todayCard=`<div class="box today ${"mob"}"><div class="ic">${ICON.cards}</div><div style="flex:1;display:flex;flex-direction:column"><b style="font-size:16px">${due?`今天要複習 ${due} 張單字卡`:"今天沒有到期的卡片"}</b><span class="small muted">${nw?`另有 ${nw} 個新字可以學`:cards.length?"做得很好！":"在課文裡點單字就能加入"}</span></div>${q.length?`<a class="btn" href="#/review">開始</a>`:""}</div>`;
+  const todayCard=`<div class="box today ${"mob"}"><div class="ic">${ICON.cards}</div><div style="flex:1;display:flex;flex-direction:column"><b style="font-size:calc(16px*var(--fs))">${due?`今天要複習 ${due} 張單字卡`:"今天沒有到期的卡片"}</b><span class="small muted">${nw?`另有 ${nw} 個新字可以學`:cards.length?"做得很好！":"在課文裡點單字就能加入"}</span></div>${q.length?`<a class="btn" href="#/review">開始</a>`:""}</div>`;
   let list="";
   const ls=lessons.filter(l=>homeFilter==="全部"||l.category===homeFilter).sort((a,b)=>(b.date||"").localeCompare(a.date||"")||(b.title<a.title?-1:1));
   const open=settings.openMonths||{};let first=true;
@@ -272,8 +272,8 @@ function viewHome(){
     for(const m of g.months){const id=g.cat+"|"+m.key;const isOpen=id in open?open[id]:first;first=false;const done=m.lessons.filter(l=>(prog[l.id]||{}).listened).length;
       list+=`<details class="mfold" data-mk="${esc(id)}" ${isOpen?"open":""}><summary><span class="fi" aria-hidden="true">📁</span><b>${esc(monthName(m.key))}</b><span class="small muted">${m.lessons.length} 課${done?`・聽過 ${done}`:""}</span><button class="more" data-mmore="${esc(id)}" aria-label="這個月的選項">⋯</button></summary><div class="lsgrid">${m.lessons.map(lessonItem).join("")}</div></details>`}}
   const bookList=books.filter(b=>homeFilter==="全部"||homeFilter===b);
-  if(bookList.length)list+=`<h2 class="sec">書本單字</h2><div class="lsgrid">${bookList.map(b=>{const cs=cards.filter(c=>c.kind==="book"&&c.book===b);const units=[...new Set(cs.map(c=>c.unit).filter(Boolean))];return `<div class="box"><a class="lsn" href="#/cards/${encodeURIComponent(b)}"><div class="d"><b>📘</b></div><div class="t"><span style="font-size:16px;font-weight:700">${esc(b)}</span><span class="small muted">${units.length?units.length+" 個章節・":""}${cs.length} 張卡</span></div></a></div>`}).join("")}</div>`;
-  if(!lessons.length&&!books.length)list=`<div class="empty box" style="margin-top:12px">${mascot(96,"hi")}<b style="color:var(--text);font-size:16px">還沒有課程，加第一課吧！</b><span>匯入 Claude 整理好的課程檔，或自己新增一課。</span><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="btn" id="hImp">匯入課程檔</button><a class="ghost" href="#/add" style="text-decoration:none">新增課程</a></div></div>`;
+  if(bookList.length)list+=`<h2 class="sec">書本單字</h2><div class="lsgrid">${bookList.map(b=>{const cs=cards.filter(c=>c.kind==="book"&&c.book===b);const units=[...new Set(cs.map(c=>c.unit).filter(Boolean))];return `<div class="box"><a class="lsn" href="#/cards/${encodeURIComponent(b)}"><div class="d"><b>📘</b></div><div class="t"><span style="font-size:calc(16px*var(--fs));font-weight:700">${esc(b)}</span><span class="small muted">${units.length?units.length+" 個章節・":""}${cs.length} 張卡</span></div></a></div>`}).join("")}</div>`;
+  if(!lessons.length&&!books.length)list=`<div class="empty box" style="margin-top:12px">${mascot(96,"hi")}<b style="color:var(--text);font-size:calc(16px*var(--fs))">還沒有課程，加第一課吧！</b><span>匯入 Claude 整理好的課程檔，或自己新增一課。</span><div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="btn" id="hImp">匯入課程檔</button><a class="ghost" href="#/add" style="text-decoration:none">新增課程</a></div></div>`;
   const w=weekHtml();const sk=streak();
   V().innerHTML=`<div class="wrap"><div class="home"><div>
    <header class="page-h"><span class="small muted">${d.getMonth()+1} 月 ${d.getDate()} 日・週${WK[d.getDay()]}</span><h1 class="brandh">${mascot(36)}Lemon Ear</h1></header>
@@ -284,8 +284,8 @@ function viewHome(){
    ${list}
   </div>
   <aside class="home-side">
-   <div class="box" style="padding:20px;display:flex;flex-direction:column;gap:10px"><span class="small muted">今天</span><b style="font-size:20px">${due?`${due} 張單字卡要複習`:"沒有到期的卡片"}</b><span class="small muted">${nw?`另有 ${nw} 個新字可以學`:""}</span>${q.length?`<a class="btn block" href="#/review" style="padding:11px">開始複習</a>`:""}</div>
-   <div class="box" style="padding:20px;display:flex;flex-direction:column;gap:8px"><span class="small muted">這週</span><div class="week">${w.h}</div><span style="font-size:13px">學了 ${w.days} 天・新學 ${w.words} 個字</span>${sk?`<div class="streak">${mascot(30)}<span>連續學習 <b>${sk}</b> 天</span></div>`:""}</div>
+   <div class="box" style="padding:20px;display:flex;flex-direction:column;gap:10px"><span class="small muted">今天</span><b style="font-size:calc(20px*var(--fs))">${due?`${due} 張單字卡要複習`:"沒有到期的卡片"}</b><span class="small muted">${nw?`另有 ${nw} 個新字可以學`:""}</span>${q.length?`<a class="btn block" href="#/review" style="padding:11px">開始複習</a>`:""}</div>
+   <div class="box" style="padding:20px;display:flex;flex-direction:column;gap:8px"><span class="small muted">這週</span><div class="week">${w.h}</div><span style="font-size:calc(13px*var(--fs))">學了 ${w.days} 天・新學 ${w.words} 個字</span>${sk?`<div class="streak">${mascot(30)}<span>連續學習 <b>${sk}</b> 天</span></div>`:""}</div>
   </aside></div></div>
   <a class="btn fab" href="#/add">＋ 新增課程</a>`;
   $$("[data-f]").forEach(b=>b.onclick=()=>{homeFilter=b.dataset.f;viewHome()});
@@ -336,10 +336,11 @@ async function doBackup(){
   if(!ok){download(name,JSON.parse(text));ok=true}
   settings.lastBackup=new Date().toISOString();saveSettings();toast("備份好了");return true}
 function backupDue(){const lb=settings.lastBackup;if(!lessons.length)return 0;const n=lb?daysBetween(lb.slice(0,10),today()):999;if(n<=7)return 0;if(settings.backupSnooze===today())return 0;return n}
-function backupObj(){return {format:"english-listening-backup",version:1,at:new Date().toISOString(),lessons,cards,settings,prog,log:actLog}}
+function backupObj(){return {format:"english-listening-backup",version:1,at:new Date().toISOString(),lessons,cards,settings,prog,log:actLog,...(FEAT.book?{bkPlan:DB.get("bk.plan",null)}:{})}}
 async function restoreBackup(o){
   if(!o||o.format!=="english-listening-backup"){toast("這不是備份檔");return}
   if(!confirm(`還原備份（${(o.at||"").slice(0,10)}）？\n會用備份裡的課程、單字卡和進度，取代這台裝置現有的資料。`))return;
   lessons=o.lessons||[];cards=o.cards||[];prog=o.prog||{};actLog=o.log||{};settings=Object.assign(settings,o.settings||{});
-  saveLessons();saveCards();saveProg();DB.set("log",actLog);saveSettings();applyTheme();toast("還原好了");render();
+  if(FEAT.book&&o.bkPlan){DB.set("bk.plan",o.bkPlan);DB.set("bk.sess",null)}
+  saveLessons();saveCards();saveProg();DB.set("log",actLog);saveSettings();applyTheme();toast("還原好了");FEAT.book&&o.bkPlan?setTimeout(()=>location.reload(),600):render();
 }

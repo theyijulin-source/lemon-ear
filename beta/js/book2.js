@@ -184,7 +184,7 @@ function brTick(){const P=BR.play;if(!P)return;
   if(!bkEnd){brStop();if(location.hash.startsWith("#/browse"))brRedraw()}}
 function brStop(){if(!BR.play)return;clearInterval(BR.play.iv);bkAu.removeEventListener("timeupdate",brTick);BR.play=null;bkStopClip()}
 
-if(BETA){
+if(FEAT.book){
   route(/^\/browse$/,(...a)=>{if(!bkOn()){go("#/");return}return viewBrowse(...a)},{nav:"book"});
   route(/^\/browse\/(\d+)$/,(...a)=>{if(!bkOn()){go("#/");return}return viewBrowseDay(...a)},{nav:"book"});
 }

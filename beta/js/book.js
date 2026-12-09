@@ -12,10 +12,9 @@ function bkMeta(){if(!bkBook)return;BK.name=bkBook.title||"";BK.short=bkBook.sho
   if(bkBook.verBasic)BK.verBasic=bkBook.verBasic;if(bkBook.verDeep)BK.verDeep=bkBook.verDeep;BK.plans=bkBook.plans||[];BK.planNote=bkBook.planNote||"";BK.fullName=bkBook.fullName||"延伸單字";BK.days=bkPlanDays();
   let ch=0;for(const c of cards)if(c.kind==="book"&&c.bk&&BK.name&&c.book!==BK.name){c.book=BK.name;ch=1}if(ch)saveCards()}
 /* the book shows only with a token on this phone and a book.json it downloaded (an expired token still counts) */
-const bkOn=()=>BETA&&!!bkToken()&&!!(bkBook&&bkBook.title);
+const bkOn=()=>FEAT.book&&!!bkToken()&&!!(bkBook&&bkBook.title);
 function bkGate(){const on=bkOn();document.documentElement.classList.toggle("f-book",on);
-  const L="書本分頁（今天的學習、單字小故事、小測、聽全部語音、瀏覽單字、延伸單字表、雜誌和書本一起複習）";const i=BETA_ONLY.indexOf(L);
-  if(on&&i<0)BETA_ONLY.unshift(L);if(!on&&i>=0)BETA_ONLY.splice(i,1);return on}
+  return on}
 const bkDays={};
 function bkDay(n){if(!(n in bkDays)){bkDays[n]=DB.get("bk.day."+n,null)}return bkDays[n]}
 let bkPlan=Object.assign({start:null,step:0,last:null,ro:null,plan:null},DB.get("bk.plan",{}));
@@ -494,7 +493,7 @@ function bkSettingsBind(){const c=bkCfg();if(!$("#bkSave"))return;
   $("#bkUs").onchange=e=>{c.usOnly=e.target.checked;saveSettings()};
   $("#bkClr").onclick=async()=>{for(const p of Object.keys(bkAud))await IDB.del("bk:"+p);bkAud={};DB.set("bk.aud",bkAud);toast("清掉了，用到時會再下載");viewSettings()}}
 
-if(BETA){
+if(FEAT.book){
   const bkOnly=f=>(...a)=>{if(!bkOn()){go("#/");return}return f(...a)};
   route(/^\/book$/,bkOnly(viewBook),{nav:"book"});
   route(/^\/today$/,bkOnly(viewToday),{full:true,nav:"book"});

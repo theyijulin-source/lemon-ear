@@ -136,6 +136,8 @@ function bkMakeCard(day,w){let c=bkCardOf(day,w.n);if(c)return c;
   c={id:uid(),w:w.w,kind:"book",book:BK.name,unit:"Day "+day,bk:{day,n:w.n},zh:w.zh,pos:w.pos,ipa:w.ipa||"",ex:(w.ex[0]||{}).en||"",created:today(),due:null,step:0,reps:0,tag:w.part==="56"?"Part 5/6":"Part 7"};
   cards.push(c);saveCards();return c}
 const bkWordOf=c=>{const D=c.bk&&bkDay(c.bk.day);if(!D)return null;if(typeof c.bk.n==="string")return bkFullWord(c.bk.day,+c.bk.n.slice(1));return D.words.find(x=>x.n===c.bk.n)};
+/* magazine cards are switched off for now (FEAT.magcards): review, today and the badge count book cards only */
+const bkDueCards=()=>dueCards().filter(c=>FEAT.magcards||c.kind==="book");
 const bkListen=c=>c.kind==="book"&&(c.step||0)>=3; /* interval of 4 days or more: sound only on the front */
 const stars=n=>n?" "+"★".repeat(n):"";
 const bkWrapEn=t=>t.split(/([A-Za-z][A-Za-z'’-]*)/).map((p,i)=>i%2?`<span data-w="${esc(p)}" class="bkw">${esc(p)}</span>`:esc(p)).join("");
@@ -256,7 +258,7 @@ function quizFlow(items,onDone,back){document.body.classList.add("full");let i=0
 /* ---------- 今天 ---------- */
 function bkTodayInfo(){const sess=DB.get("bk.sess",null);const fresh=!sess||sess.date!==today();
   const d=fresh?bkPlan.step+1:sess.d;const s=bkSeg(d);
-  const due=dueCards().length;const ro=fresh?(bkPlan.last&&daysBetween(bkPlan.last,today())>3):bkReviewOnly();
+  const due=bkDueCards().length;const ro=fresh?(bkPlan.last&&daysBetween(bkPlan.last,today())>3):bkReviewOnly();
   const nw=ro||!bkSegHave(s)?0:bkNewWords(s).length;
   const doneToday=!fresh&&sess.stage==="done";
   return {s,due,nw,ro,doneToday,have:bkSegHave(s),min:Math.max(1,Math.round((due*9+nw*40)/60+(nw?4:0)))}}
@@ -265,7 +267,7 @@ function viewToday(){
   const sess=bkSess();const s=bkSeg(sess.d);bkPrime(s.days);
   const back="#/book";
   const toNew=()=>{sess.stage=bkReviewOnly()||!bkSegHave(s)?"done":bkNewWords(s).length&&s.days.some(d=>(bkDay(d)||{}).story)?"story":"new";bkSaveSess(sess);viewToday()};
-  if(sess.stage==="review"){const due=dueCards().sort((a,b)=>a.due<b.due?-1:1);
+  if(sess.stage==="review"){const due=bkDueCards().sort((a,b)=>a.due<b.due?-1:1);
     if(!due.length){toNew();return}
     cardFlow({items:due.map(c=>({c:c.id})),title:"今天・複習",back,onDone:st=>{sess.rv+=st.n;sess.rvOk+=st.ok;sess.forgot.push(...st.forgot);toNew()}});return}
   if(sess.stage==="story"){viewStory(s,()=>{sess.stage="new";bkSaveSess(sess);viewToday()},back);return}
@@ -326,14 +328,14 @@ function viewBook(){cleanup=()=>{};
   $("#bSync").onclick=e=>{e.preventDefault();toast("檢查中…");bkSync(true).then(ok=>{if(ok){toast("已是最新內容");viewBook()}})};
   bkSync(false).then(ok=>{if(ok&&location.hash==="#/book"&&!$(".bkfresh"))0})}
 
-/* ---------- 複習 tab: one queue for magazine and book cards ---------- */
+/* ---------- 複習 tab: one queue for magazine and book cards (book cards only while FEAT.magcards is off) ---------- */
 let rvFilter="全部";
 function viewReviewAll(){cleanup=()=>{};
-  const due=dueCards().sort((a,b)=>a.due<b.due?-1:1);
+  const due=bkDueCards().sort((a,b)=>a.due<b.due?-1:1);
   const cnt=f=>due.filter(c=>f==="全部"||(f==="書本"?c.kind==="book":c.kind!=="book")).length;
   const list=due.filter(c=>rvFilter==="全部"||(rvFilter==="書本"?c.kind==="book":c.kind!=="book"));
-  V().innerHTML=`<div class="wrap" style="max-width:640px"><header class="page-h"><h1>複習</h1><span class="small muted">雜誌和書本的單字卡一起排，到期的先複習</span></header>
-   ${bkOn()?`<div class="chips" role="group" aria-label="篩選">`:"<div hidden>"}${["全部","書本","雜誌"].map(f=>`<button class="chip ${f===rvFilter?"on":""}" data-rf="${f}">${f} ${cnt(f)}</button>`).join("")}</div>
+  V().innerHTML=`<div class="wrap" style="max-width:640px"><header class="page-h"><h1>複習</h1><span class="small muted">${FEAT.magcards?"雜誌和書本的單字卡一起排，到期的先複習":"書本的單字卡，到期的先複習"}</span></header>
+   ${bkOn()&&FEAT.magcards?`<div class="chips" role="group" aria-label="篩選">`:"<div hidden>"}${["全部","書本","雜誌"].map(f=>`<button class="chip ${f===rvFilter?"on":""}" data-rf="${f}">${f} ${cnt(f)}</button>`).join("")}</div>
    ${list.length?`<button class="btn block" id="rvGo" style="margin:12px 0">開始複習 ${list.length} 張</button>`:`<div class="box empty" style="margin-top:12px">${mascot(80,"plain")}<b style="color:var(--text)">${due.length?"這個分類今天沒有要複習的":"今天沒有要複習的卡片"}</b></div>`}
    <p style="margin-top:8px"><a href="#/cards">看全部單字卡 ›</a></p></div>`;
   $$("[data-rf]").forEach(b=>b.onclick=()=>{rvFilter=b.dataset.rf;viewReviewAll()});
@@ -435,7 +437,7 @@ function bkMini(){let m=$("#bkMini");const show=PL.on&&PL.started&&location.hash
   $("#bkMiniP").onclick=()=>PL.paused?plPlay():plPause();$("#bkMiniX").onclick=plStop}
 
 /* due-count badge on the 複習 tab */
-function bkBadge(){const n=dueCards().length;$$('[data-nav="review"]').forEach(a=>{let b=a.querySelector(".nbadge");if(!n){if(b)b.remove();return}if(!b){b=document.createElement("span");b.className="nbadge";a.appendChild(b)}b.textContent=n>99?"99+":n})}
+function bkBadge(){const n=bkDueCards().length;$$('[data-nav="review"]').forEach(a=>{let b=a.querySelector(".nbadge");if(!n){if(b)b.remove();return}if(!b){b=document.createElement("span");b.className="nbadge";a.appendChild(b)}b.textContent=n>99?"99+":n})}
 
 /* ---------- settings section ---------- */
 function bkPrivHtml(){const c=bkCfg();const t=bkToken();const exp=c.tokenExp?daysBetween(today(),c.tokenExp):null;

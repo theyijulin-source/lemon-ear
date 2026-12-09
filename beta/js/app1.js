@@ -5,11 +5,11 @@ const BETA=/\/beta\//.test(location.pathname);
 const PFX=BETA?"elb.":"el.";
 /* Features that aren't finished stay hidden */
 /* beta-only features: on for the test site, off on the real site. Promote = set the flag to true (or remove it), drop its BTAG and its BETA_ONLY line. */
-const FEAT={cards:BETA,drive:false,files:true,sync:BETA,dialog:BETA,asr2:BETA,tips:true};
+const FEAT={cards:BETA,magcards:false,drive:false,files:true,sync:BETA,dialog:BETA,asr2:BETA,tips:true};
 /* "Beta" mark next to features that are only on the test site. When a feature is promoted, remove its BTAG and its line in BETA_ONLY. */
 const BTAG=BETA?'<span class="btag" title="只在測試站">Beta</span>':"";
 const BETA_ONLY=["重新抓取音檔和單字","對話課（說話者名字、Conversation 標題）對時間","語音辨識改成每 20 秒一段、漏掉的句子放在前後句中間"];
-document.documentElement.classList.toggle("f-cards",FEAT.cards);document.documentElement.classList.toggle("f-drive",FEAT.drive);document.documentElement.classList.toggle("beta",BETA);
+document.documentElement.classList.toggle("f-cards",FEAT.cards);document.documentElement.classList.toggle("f-drive",FEAT.drive);document.documentElement.classList.toggle("f-magcards",FEAT.magcards);document.documentElement.classList.toggle("beta",BETA);
 const DB={
   get(k,d){try{const v=localStorage.getItem(PFX+k);return v==null?d:JSON.parse(v)}catch(e){return d}},
   set(k,v){try{localStorage.setItem(PFX+k,JSON.stringify(v));return true}catch(e){toast("儲存空間滿了，請先備份再刪掉一些課程");return false}}

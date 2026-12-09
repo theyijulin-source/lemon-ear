@@ -185,7 +185,7 @@ function tipHtml(w,sentIdx){
   ${exBlock(L,w)||(w.ex?`<span class="wd-ex">${w.exAi&&w.src==="mag"?AITAG+" ":""}${esc(w.ex)}</span>`:"")}${w.wb?moreEx(L,w,true):""}
   ${!w.zh&&w.ready?`<span class="small muted">還沒有中文，可以先加入，之後匯出給 Claude 補。</span>`:""}
   ${sentIdx>=0&&L.sentences[sentIdx]?`<div class="src" style="font-size:calc(14px*var(--fs))"><button class="icon big" data-tclip aria-label="聽課文原句" style="width:30px;height:30px">${ICON.play}</button><span><span class="small muted" style="font-family:var(--sans)">課文原句</span><br>${esc(L.sentences[sentIdx].t).replace(new RegExp("\\b("+w.surf.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")\\b","i"),"<b>$1</b>")}</span></div>`:""}
-  ${has?`<button class="mini" data-rmcard="${has.id}" style="align-self:flex-start">✓ 已在單字卡・移除</button>`:`<button class="btn" data-addcard="${sentIdx}" style="border-radius:10px;margin-top:4px">＋ 加入單字卡</button>`}`;
+  ${!FEAT.magcards?"":has?`<button class="mini" data-rmcard="${has.id}" style="align-self:flex-start">✓ 已在單字卡・移除</button>`:`<button class="btn" data-addcard="${sentIdx}" style="border-radius:10px;margin-top:4px">＋ 加入單字卡</button>`}`;
 }
 function placeTip(el){
   const r=el.getBoundingClientRect();tip.style.left="0px";tip.style.top="0px";tip.hidden=false;
@@ -358,7 +358,7 @@ function noteRow(n,i){const it=tipsOf(L).find(x=>x.kind==="note"&&x.i===i);const
   return `<div class="kw" style="flex-direction:column;align-items:flex-start;gap:3px"><span style="display:flex;gap:6px;align-items:center;width:100%"><span class="tptag">${esc(n.title||"重點")}</span>${n.ai?AITAG:""}<span style="flex:1"></span>${has?`<button class="mini" data-tjump="${i}">在課文裡 ▸</button>`:""}</span>
   ${n.head?`<span class="en" style="font-weight:700">${esc(n.head)}</span>`:""}<span style="font-size:calc(14px*var(--fs));${n.head?"":"font-weight:700;"}white-space:pre-line">${esc(n.zh||"")}</span>
   ${(n.exs&&n.exs.length?n.exs:n.ex?[{en:n.ex}]:[]).map(x=>`<span class="wd-ex">${esc(x.en)}${x.zh?`<br><span class="small muted" style="font-style:normal">${esc(x.zh)}</span>`:""}</span>`).join("")}</div>`}
-function kwRow(w,i){const c=findCard(w.w);return `<div class="kw"><span style="flex:1;min-width:0"><span class="en">${esc(w.w)}</span>　<span style="font-size:calc(13px*var(--fs))">${esc(w.zh||"")}</span>${w.ai?" "+AITAG:""}</span>${c?`<span class="small okc">已加入</span>`:`<button class="mini" data-kadd="${i}">＋單字卡</button>`}</div>`}
+function kwRow(w,i){const c=findCard(w.w);return `<div class="kw"><span style="flex:1;min-width:0"><span class="en">${esc(w.w)}</span>　<span style="font-size:calc(13px*var(--fs))">${esc(w.zh||"")}</span>${w.ai?" "+AITAG:""}</span>${!FEAT.magcards?"":c?`<span class="small okc">已加入</span>`:`<button class="mini" data-kadd="${i}">＋單字卡</button>`}</div>`}
 function sentOf(w){let re;try{re=new RegExp(w.match||("\\b"+w.w+"\\b"),"i")}catch(e){return -1}return L.sentences.findIndex(s=>re.test(s.t))}
 function cardFromWord(w){return addCard({w:w.w,pos:w.pos||"",ipa:w.ipa||"",zh:w.zh||"",def:"",ex:w.ex||"",tag:w.tag||"",levels:w.levels||[],src:w.ai?"ai":"mag",kind:"mag",lessonId:L.id,sent:sentOf(w),cat:L.category||"",from:L.title})}
 function bindKw(){const k=$("#kws");if(!k)return;k.onclick=e=>{const j=e.target.closest("[data-tjump]");if(j){sessionStorage.setItem("el.jump",JSON.stringify({id:L.id,kind:"note",i:+j.dataset.tjump}));go(`#/lesson/${encodeURIComponent(L.id)}/listen`);return}const b=e.target.closest("[data-kadd]");if(!b)return;const w=L.words[+b.dataset.kadd];cardFromWord(w);toast(`已加入「${w.w}」`);b.outerHTML=`<span class="small okc">已加入</span>`}}
@@ -374,7 +374,7 @@ function viewWords(ac){
      <span class="zh" style="font-size:calc(16px*var(--fs));font-weight:700;color:var(--acc)">${w.zh?esc(w.zh):'<span class="miss-zh">缺中文</span>'} ${w.ai?AITAG:w.dict?DICTTAG:""}</span>
      ${exBlock(L,w)||(w.ex?`<span class="wd-ex">${esc(w.ex)}</span>`:"")}${w.exZh?`<span class="small muted">${esc(w.exZh)}</span>`:""}${w.own?"":moreEx(L,w)}
      ${s?`<span class="en" style="font-size:calc(15px*var(--fs));color:var(--muted)">${esc(s.t)}</span>`:""}
-     <div class="acts">${s?`<button class="mini" data-clip="${w.src}">▶ 聽課文原句</button>`:""}<button class="mini" data-say="${esc(w.w)}">🔊 單字</button>${c?`<button class="mini" data-rm="${c.id}">✓ 已在單字卡・移除</button>`:`<button class="mini" data-add="${i}" style="background:var(--btn);border-color:var(--btn);color:var(--btntxt);font-weight:700">＋ 加入單字卡</button>`}</div></div>`}).join(""):`<div class="empty">這課還沒有單字。到「聽讀」點課文裡的單字就能加入。</div>`;
+     <div class="acts">${s?`<button class="mini" data-clip="${w.src}">▶ 聽課文原句</button>`:""}<button class="mini" data-say="${esc(w.w)}">🔊 單字</button>${!FEAT.magcards?"":c?`<button class="mini" data-rm="${c.id}">✓ 已在單字卡・移除</button>`:`<button class="mini" data-add="${i}" style="background:var(--btn);border-color:var(--btn);color:var(--btntxt);font-weight:700">＋ 加入單字卡</button>`}</div></div>`}).join(""):`<div class="empty">這課還沒有單字。到「聽讀」點課文裡的單字就能加入。</div>`;
   };
   V().innerHTML=`<div class="wrap">${lessonHeader(L,"words")}
    <div style="display:flex;align-items:center;gap:8px;margin:14px 0 8px"><span class="small muted" style="flex:1">Word Bank、Review 和你自己加的字</span><button class="chip" id="hz" aria-pressed="false">遮住中文</button></div>

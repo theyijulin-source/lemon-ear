@@ -173,7 +173,7 @@ function bkBack(c,w,open){const ex=(w&&w.ex)||[],tips=(w&&w.tip)||[],rel=(w&&w.r
   const more=`${ex.map((x,i)=>`<div class="bkex"><button class="icon" data-bkex="${i}" aria-label="唸例句">${ICON.spk}</button><span><i class="en">${bkWrapEn(x.en)}</i><br><span class="small muted">${esc(x.zh)}</span></span></div>`).join("")}
     ${bkRelHtml(rel)}${bkTipHtml(tips)}`;
   return `<div style="height:1px;background:var(--line)"></div>
-   <span style="font-size:22px;font-weight:700;color:var(--acc);text-align:center">${esc(c.zh||"")}</span>
+   <span style="font-size:calc(22px*var(--fs));font-weight:700;color:var(--acc);text-align:center">${esc(c.zh||"")}</span>
    ${w?(open?more:`<details class="bkmore"><summary class="small">更多：例句、出題重點</summary>${more}</details>`):""}`}
 
 /* ---------- one card flow, used by 今天 and by the 複習 tab ---------- */
@@ -193,12 +193,12 @@ function cardFlow(opts){
     const word=isNew?w.w:c.w;const pct=total?Math.round(done/total*100):0;
     const info=book?`${BK.name}・Day ${day}${w?`・${w.part==="full"?BK.fullName:w.part==="56"?"● Part 5/6":"○ Part 7"}${stars(w.star)}`:""}`:`${c.cat?c.cat+"・":""}${c.from||"雜誌"}`;
     V().innerHTML=`<div class="wrap rv">
-     <div class="topbar"><a class="back" href="${opts.back||"#/book"}" aria-label="結束">${ICON.close}</a><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13px"><b>${esc(opts.title)}${learn?"・新字":isNew?"・回想":""}</b><span class="muted">${learn?`${dL+1} / ${tL}`:`${Math.min(tR,done-dL+1)} / ${tR}`}</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div></div>
+     <div class="topbar"><a class="back" href="${opts.back||"#/book"}" aria-label="結束">${ICON.close}</a><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:calc(13px*var(--fs))"><b>${esc(opts.title)}${learn?"・新字":isNew?"・回想":""}</b><span class="muted">${learn?`${dL+1} / ${tL}`:`${Math.min(tR,done-dL+1)} / ${tR}`}</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div></div>
      <div class="box rcard">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="small muted">${esc(info)}</span>${learn?'<span class="tag">新字</span>':isNew?'<span class="tag">回想</span>':""}</div>
-      <div class="rword">${listen&&!shown?`<span class="muted" style="font-size:15px">聽聽看，這是什麼字？</span>`:`<span class="en">${esc(word)}</span><span class="muted" style="font-size:14px">${esc((isNew?w.pos:c.pos)||"")} ${(isNew?w.ipa:c.ipa)?"["+esc(isNew?w.ipa:c.ipa)+"]":""}</span>`}
+      <div class="rword">${listen&&!shown?`<span class="muted" style="font-size:calc(15px*var(--fs))">聽聽看，這是什麼字？</span>`:`<span class="en">${esc(word)}</span><span class="muted" style="font-size:calc(14px*var(--fs))">${esc((isNew?w.pos:c.pos)||"")} ${(isNew?w.ipa:c.ipa)?"["+esc(isNew?w.ipa:c.ipa)+"]":""}</span>`}
        <button class="icon" id="rSay" aria-label="播放發音" style="margin-top:6px;width:48px;height:48px">${ICON.spk}</button></div>
-      ${shown?(book?bkBack(isNew?{zh:w.zh}:c,w,learn||bkCur().st.full):`<div style="height:1px;background:var(--line)"></div><span style="font-size:22px;font-weight:700;color:var(--acc);text-align:center">${esc(c.zh||"")}</span>${c.ex?`<span class="en" style="font-style:italic;color:var(--muted);text-align:center">${esc(c.ex)}</span>`:""}`)
+      ${shown?(book?bkBack(isNew?{zh:w.zh}:c,w,learn||bkCur().st.full):`<div style="height:1px;background:var(--line)"></div><span style="font-size:calc(22px*var(--fs));font-weight:700;color:var(--acc);text-align:center">${esc(c.zh||"")}</span>${c.ex?`<span class="en" style="font-style:italic;color:var(--muted);text-align:center">${esc(c.ex)}</span>`:""}`)
        :`<div style="flex:1"></div><button class="btn block" id="rShow">看答案</button>`}
      </div>
      ${learn?`<div class="rbtns" style="display:grid;grid-template-columns:1fr 2fr"><button id="rPrev" ${hist.length?"":"disabled"}><b>‹ 上一個</b><span>${hist.length?"回上一個字":"已經是第一個"}</span></button><button class="yes" id="rNext"><b>${dL+1<tL?"下一個 ›":"開始回想"}</b><span>${dL+1<tL?"看完今天的新字，會再回想一次":"翻卡想想看意思"}</span></button></div>`:shown?`<div class="rbtns"><button class="no" data-g="0"><b>忘了</b><span>${isNew?"等一下再出現":gradeLabel(c,0)}</span></button><button data-g="1"><b>模糊</b><span>${isNew?"明天":gradeLabel(c,1)}</span></button><button class="yes" data-g="2"><b>記得</b><span>${isNew?"明天":gradeLabel(c,2)}</span></button></div>`:""}
@@ -236,11 +236,11 @@ function quizFlow(items,onDone,back){document.body.classList.add("full");let i=0
   cleanup=()=>bkStopClip();
   const draw=()=>{const it=items[i];if(!it){onDone({n:items.length,ok,wrong});return}
     const pct=Math.round(i/items.length*100);
-    V().innerHTML=`<div class="wrap rv"><div class="topbar"><a class="back" href="${back}" aria-label="結束小測">${ICON.close}</a><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13px"><b>小測</b><span class="muted">${i+1} / ${items.length}</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div></div>
+    V().innerHTML=`<div class="wrap rv"><div class="topbar"><a class="back" href="${back}" aria-label="結束小測">${ICON.close}</a><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:calc(13px*var(--fs))"><b>小測</b><span class="muted">${i+1} / ${items.length}</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div></div>
      <span class="tag" style="align-self:flex-start">${it.type==="fill"?"例句填空":"看中文選英文"}</span>
      <div class="box" style="padding:22px 18px;margin:10px 0;text-align:center;display:flex;flex-direction:column;gap:6px">
-      ${it.type==="fill"?`<div class="en" style="font-size:20px;line-height:1.5;text-align:left">${esc(it.text).replace("_____",`<span class="blank">${picked!=null?esc(it.opts[picked]):"　　　"}</span>`)}</div><div class="small muted" style="text-align:left">${esc(it.zh)}</div>`
-       :`<div class="small muted">${esc(it.pos)}</div><div style="font-size:24px;font-weight:700">${esc(it.text)}</div>`}
+      ${it.type==="fill"?`<div class="en" style="font-size:calc(20px*var(--fs));line-height:1.5;text-align:left">${esc(it.text).replace("_____",`<span class="blank">${picked!=null?esc(it.opts[picked]):"　　　"}</span>`)}</div><div class="small muted" style="text-align:left">${esc(it.zh)}</div>`
+       :`<div class="small muted">${esc(it.pos)}</div><div style="font-size:calc(24px*var(--fs));font-weight:700">${esc(it.text)}</div>`}
      </div>
      <div class="qopts">${it.opts.map((o,k)=>`<button class="qopt ${picked==null?"":o===it.ans?"ok":k===picked?"bad":"dim"}" data-o="${k}" ${picked!=null?"disabled":""}><span class="en">${esc(o)}</span></button>`).join("")}</div>
      ${picked!=null?`<div class="qfb ${it.opts[picked]===it.ans?"ok":"bad"}">${it.opts[picked]===it.ans?"答對了！":`答案是 <b class="en">${esc(it.ans)}</b>（${esc(it.w.zh)}）`}</div><button class="btn block" id="qNext" style="margin:12px 0 30px">${i+1<items.length?"下一題":"看今天的結果"}</button>`:""}
@@ -281,11 +281,11 @@ function viewSummary(sess){cleanup=()=>{};document.body.classList.remove("full")
   const mins=Math.max(1,Math.round((Date.now()-sess.t0)/60000));
   const rate=sess.rv?Math.round(sess.rvOk/sess.rv*100)+"%":"—";
   const forgot=[...new Set(sess.forgot)];
-  const tile=(n,l)=>`<div class="box" style="padding:10px 12px"><div style="font-size:22px;font-weight:700">${n}</div><div class="small muted">${l}</div></div>`;
+  const tile=(n,l)=>`<div class="box" style="padding:10px 12px"><div style="font-size:calc(22px*var(--fs));font-weight:700">${n}</div><div class="small muted">${l}</div></div>`;
   V().innerHTML=`<div class="wrap" style="max-width:560px"><div style="padding:36px 0 6px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px">${mascot(84,"happy","pop")}
-    <b style="font-size:22px">${bkReviewOnly()?"今天的複習做完了":`第 ${bkPlan.step} 天完成`}</b><span class="small muted">總進度 ${bkPlan.step} / ${BK.days} 天${streak()>1?`・連續學習 ${streak()} 天`:""}</span></div>
+    <b style="font-size:calc(22px*var(--fs))">${bkReviewOnly()?"今天的複習做完了":`第 ${bkPlan.step} 天完成`}</b><span class="small muted">總進度 ${bkPlan.step} / ${BK.days} 天${streak()>1?`・連續學習 ${streak()} 天`:""}</span></div>
    <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px">${tile(sess.rv+" 張","複習")+tile(rate,"記得率")+tile(sess.nw+" 個","新字")+tile(sess.qz?`${sess.qzOk} / ${sess.qz}`:"—","小測答對")}</div>
-   ${forgot.length?`<div class="box" style="padding:12px 14px;margin-top:10px"><b style="font-size:14px">今天忘了的字（明天再複習）</b><div class="en" style="font-size:16px">${forgot.map(esc).join("・")}</div></div>`:""}
+   ${forgot.length?`<div class="box" style="padding:12px 14px;margin-top:10px"><b style="font-size:calc(14px*var(--fs))">今天忘了的字（明天再複習）</b><div class="en" style="font-size:calc(16px*var(--fs))">${forgot.map(esc).join("・")}</div></div>`:""}
    <p class="small muted" style="text-align:center;margin:12px 0">今天花了 ${mins} 分鐘${bkReviewOnly()?"・明天再接著學新的進度":`・明天：${bkSegLabel(next)}`}</p>
    <div style="display:flex;flex-direction:column;gap:10px;padding-bottom:40px">
     ${canMore?`<button class="bkmore-btn" id="sMore"><b>再學一段</b><span>${bkSegLabel(next)}・新字約 ${bkNewWords(next).length} 個・進度提前 1 天</span></button>`:""}
@@ -299,7 +299,7 @@ function viewBook(){cleanup=()=>{};
   const c=bkCfg();const tok=bkToken();const d=new Date();
   const exp=c.tokenExp?daysBetween(today(),c.tokenExp):null;
   const have0=(bkBook&&bkBook.days||[]).map(x=>x.day);const learned0=cards.filter(x=>x.kind==="book").length;
-  const head=`<header class="page-h"><span class="small muted">${d.getMonth()+1} 月 ${d.getDate()} 日・週${WK[d.getDay()]}</span><h1 style="display:flex;align-items:center;gap:8px;font-size:19px">${esc(BK.name)} ${BTAG}</h1>${bkBook?`<span class="small muted">已有 Day ${have0.length?have0[0]+(have0.length>1?"–"+have0[have0.length-1]:""):"—"}・已學 ${learned0} / ${BK.total} 字</span>`:""}</header>`;
+  const head=`<header class="page-h"><span class="small muted">${d.getMonth()+1} 月 ${d.getDate()} 日・週${WK[d.getDay()]}</span><h1 style="display:flex;align-items:center;gap:8px;font-size:calc(19px*var(--fs))">${esc(BK.name)} ${BTAG}</h1>${bkBook?`<span class="small muted">已有 Day ${have0.length?have0[0]+(have0.length>1?"–"+have0[have0.length-1]:""):"—"}・已學 ${learned0} / ${BK.total} 字</span>`:""}</header>`;
   if(!tok){V().innerHTML=`<div class="wrap" style="max-width:640px">${head}<div class="box" style="padding:18px;display:flex;flex-direction:column;gap:10px"><b>先連上你的私人資料</b><span class="small muted">書本內容和原音放在你自己的私人 GitHub repo。到設定頁貼上 token，就會自動下載。</span><a class="btn" href="#/settings" style="align-self:flex-start">去設定</a></div></div>`;return}
   if(!bkBook){V().innerHTML=`<div class="wrap" style="max-width:640px">${head}<div class="box empty">${mascot(80,"listen")}<b style="color:var(--text)">正在下載書本內容…</b></div></div>`;
     bkSync(true).then(ok=>{if(location.hash==="#/book"&&bkBook)viewBook();else if(!ok&&location.hash==="#/book")V().querySelector(".empty b").textContent="下載失敗，請到設定確認 token"});return}
@@ -309,12 +309,12 @@ function viewBook(){cleanup=()=>{};
   V().innerHTML=`<div class="wrap" style="max-width:640px">${head}
    ${exp!=null&&exp<=14?`<div class="warn">${ICON.shield}<span>${exp<0?"私人 repo 的 token 已經過期，現在用手機上已有的內容；要拿新的 Day 請到設定貼上新 token。":`私人 repo 的 token 再 ${exp} 天到期，記得到 GitHub 建一把新的貼到設定。`}</span></div>`:""}
    <div class="box bktoday">
-    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:17px">今天　第 ${Math.min(s.d,BK.days)} 天</b><span class="small muted">${esc(BK.short)}${s.st.name?"・"+esc(s.st.name):""}</span></div>
+    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:calc(17px*var(--fs))">今天　第 ${Math.min(s.d,BK.days)} 天</b><span class="small muted">${esc(BK.short)}${s.st.name?"・"+esc(s.st.name):""}</span></div>
     <span class="small muted">${T.ro?"隔了幾天沒讀，今天先只複習":T.have?`${bkSegLabel(s)}・${esc(s.days.map(d=>bkDay(d).title||"").join("、"))}`:`${bkSegLabel(s)} 還沒加入，先只複習`}${behind&&!T.ro?`・<span style="color:var(--err)">落後 ${behind} 天</span>`:""}</span>
     <div class="bknums" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><b>${T.due}</b><span>複習</span></div><div><b>${T.doneToday?0:T.nw}</b><span>新字</span></div></div>
     ${T.doneToday?`<a class="btn block" href="#/today">看今天的結果</a>`:`<a class="btn block" href="#/today">今天的學習</a>`}
     ${T.have?`<button class="ghost block" id="bListen">${ICON.play} 聽全部語音</button>`:""}
-    <div style="display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>總進度・<a href="#/settings">${esc(bkPlanShort())}</a></span><span class="muted">第 ${bkPlan.step} / ${BK.days} 天・預計 ${md(bkFinishDate())} 讀完</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div>
+    <div style="display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between;font-size:calc(13px*var(--fs))"><span>總進度・<a href="#/settings">${esc(bkPlanShort())}</a></span><span class="muted">第 ${bkPlan.step} / ${BK.days} 天・預計 ${md(bkFinishDate())} 讀完</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div>
    </div>
    <a class="ghost block bkbrowse" href="#/browse" id="bBrowse"><b>瀏覽單字</b><span>選 Day・篩選・搜尋・編輯・${esc(BK.fullName)}</span></a>
    <p class="note" style="margin-top:14px">內容更新：${c.lastSync?new Date(c.lastSync).toLocaleString("zh-TW",{hour12:false,month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"—"}・<a href="#" id="bSync">重新檢查</a></p>
@@ -337,7 +337,7 @@ function viewReviewAll(){cleanup=()=>{};
   $$("[data-rf]").forEach(b=>b.onclick=()=>{rvFilter=b.dataset.rf;viewReviewAll()});
   const g=$("#rvGo");if(g)g.onclick=()=>{bkPrime([...new Set(list.filter(c=>c.bk).map(c=>c.bk.day))]);
     cardFlow({items:list.map(c=>({c:c.id})),title:"複習",back:"#/review",onDone:st=>{document.body.classList.remove("full");
-      V().innerHTML=`<div class="wrap" style="max-width:560px"><div class="empty">${mascot(100,"happy","pop")}<b style="font-size:20px;color:var(--text)">複習完了！</b><span>複習 ${st.n} 張・記得 ${st.ok} 張</span><a class="btn" href="#/review">好</a></div></div>`;bkBadge()}})}}
+      V().innerHTML=`<div class="wrap" style="max-width:560px"><div class="empty">${mascot(100,"happy","pop")}<b style="font-size:calc(20px*var(--fs));color:var(--text)">複習完了！</b><span>複習 ${st.n} 張・記得 ${st.ok} 張</span><a class="btn" href="#/review">好</a></div></div>`;bkBadge()}})}}
 
 /* ---------- 整天連續播 ---------- */
 const plAu=new Audio();plAu.preload="auto";plAu.setAttribute("playsinline","");
@@ -396,7 +396,7 @@ function viewPlayer(){cleanup=()=>{};bkPrime([PL.day]);
   const len=Math.max(0,PL.b-PL.a);const pos=Math.max(0,Math.min(len,plAu.currentTime-PL.a));
   V().innerHTML=`<div class="wrap" style="max-width:640px">
    <div class="plhead">
-    <header style="display:flex;align-items:center;gap:8px;padding:8px 0 4px"><a class="back" href="#/book" aria-label="回書本">${ICON.back}</a><h1 style="flex:1;font-size:19px;margin:0">聽全部語音 ${BTAG}</h1></header>
+    <header style="display:flex;align-items:center;gap:8px;padding:8px 0 4px"><a class="back" href="#/book" aria-label="回書本">${ICON.back}</a><h1 style="flex:1;font-size:calc(19px*var(--fs));margin:0">聽全部語音 ${BTAG}</h1></header>
     ${!D?"":`<div class="plopts">${opt("pDay",PL.day,have.map(d=>[d,"Day "+d]),"Day")}${opt("pScope",PL.scope,[["today","今天的範圍"],["day","整個 Day"]],"範圍")}${opt("pVer",PL.ver,[["basic",BK.verBasic.split(" ").pop()],["deep",BK.verDeep.split(" ").pop()+"（含例句）"]],"版本")}${opt("pRate",PL.rate,[[0.8,"0.8x"],[0.9,"0.9x"],[1,"1x"],[1.1,"1.1x"],[1.25,"1.25x"]],"速度")}${opt("pSleep",PL.sleep,[[0,"不定時"],[15,"15 分後停"],[30,"30 分後停"],[60,"60 分後停"]],"睡眠定時")}</div>
     <div class="plrep" role="group" aria-label="重複">${[[1,"播一次"],[2,"重複 2 次"],[0,"一直重複"]].map(([v,l])=>`<button class="chip ${PL.rep===v?"on":""}" data-rep="${v}" aria-pressed="${PL.rep===v}">${l}</button>`).join("")}</div>
     <div class="plbar"><span id="pCur" class="small muted">${fmtS(pos)}</span><input type="range" id="pSeek" min="0" max="${len.toFixed(1)}" step="0.1" value="${pos.toFixed(1)}" aria-label="播放位置"><span class="small muted">${fmtS(len/PL.rate)}</span></div>

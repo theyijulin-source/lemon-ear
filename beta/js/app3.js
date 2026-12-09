@@ -6,18 +6,18 @@ function viewReview(){if(!FEAT.cards){go("#/");return}
   const draw=()=>{
     const c=cards.find(x=>x.id===queue[0]);
     if(!c){V().innerHTML=`<div class="wrap rv"><div class="topbar"><a class="back" href="#/" aria-label="結束複習">${ICON.close}</a><h1>今日複習</h1></div>
-      <div class="empty box" style="margin-top:20px">${mascot(total?116:88,total?"happy":"plain",total?"pop":"")}<b style="font-size:20px;color:var(--text)">${total?"今天複習完了！":"今天沒有要複習的卡片"}</b><span>${total?`複習了 ${done} 張。明天再見！`:"在課文裡點單字，或新增書本單字，就會有卡片可以複習。"}</span><a class="btn" href="#/">回課程庫</a></div></div>`;return}
+      <div class="empty box" style="margin-top:20px">${mascot(total?116:88,total?"happy":"plain",total?"pop":"")}<b style="font-size:calc(20px*var(--fs));color:var(--text)">${total?"今天複習完了！":"今天沒有要複習的卡片"}</b><span>${total?`複習了 ${done} 張。明天再見！`:"在課文裡點單字，或新增書本單字，就會有卡片可以複習。"}</span><a class="btn" href="#/">回課程庫</a></div></div>`;return}
     const l=c.lessonId?lessons.find(x=>x.id===c.lessonId):null;const s=l&&c.sent>=0?l.sentences[c.sent]:null;
     const pct=total?Math.round(done/total*100):0;
     V().innerHTML=`<div class="wrap rv">
-     <div class="topbar"><a class="back" href="#/" aria-label="結束複習">${ICON.close}</a><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:13px"><b>今日複習</b><span class="muted" style="font-variant-numeric:tabular-nums">${done} / ${total}</span></div><div class="track" style="height:6px;cursor:default"><i style="width:${pct}%"></i></div></div></div>
+     <div class="topbar"><a class="back" href="#/" aria-label="結束複習">${ICON.close}</a><div style="flex:1;display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between;font-size:calc(13px*var(--fs))"><b>今日複習</b><span class="muted" style="font-variant-numeric:tabular-nums">${done} / ${total}</span></div><div class="track" style="height:6px;cursor:default"><i style="width:${pct}%"></i></div></div></div>
      <div class="box rcard">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span class="small muted">${esc(c.kind==="book"?`${c.book||"書本"}${c.unit?"・"+c.unit:""}`:`${c.cat?c.cat+"・":""}${c.from||""}`)}</span>${c.tag?`<span class="wbtag">${esc(c.tag)}</span>`:""}${!c.due?'<span class="tag">新字</span>':""}</div>
-      <div class="rword"><span class="en">${esc(c.w)}</span><span class="muted" style="font-size:14px">${esc(c.pos?c.pos+". ":"")}${c.ipa?"["+esc(c.ipa)+"]":""}</span><button class="icon" id="rSay" aria-label="播放發音" style="margin-top:6px;width:44px;height:44px">${ICON.spk}</button></div>
+      <div class="rword"><span class="en">${esc(c.w)}</span><span class="muted" style="font-size:calc(14px*var(--fs))">${esc(c.pos?c.pos+". ":"")}${c.ipa?"["+esc(c.ipa)+"]":""}</span><button class="icon" id="rSay" aria-label="播放發音" style="margin-top:6px;width:44px;height:44px">${ICON.spk}</button></div>
       ${shown?`<div style="height:1px;background:var(--line)"></div>
-      <span style="font-size:22px;font-weight:700;color:var(--acc);text-align:center">${c.zh?esc(c.zh):'<span class="miss-zh">缺中文</span>'} ${srcTag(c.src)}</span>
+      <span style="font-size:calc(22px*var(--fs));font-weight:700;color:var(--acc);text-align:center">${c.zh?esc(c.zh):'<span class="miss-zh">缺中文</span>'} ${srcTag(c.src)}</span>
       ${c.def&&c.def!==c.ex?`<span class="small muted" style="text-align:center">${esc(c.def)}</span>`:""}
-      ${exBlock(l,c)||(c.ex?`<span class="en" style="font-style:italic;font-size:17px;color:var(--muted);text-align:center">${esc(c.ex)}</span>`:"")}
+      ${exBlock(l,c)||(c.ex?`<span class="en" style="font-style:italic;font-size:calc(17px*var(--fs));color:var(--muted);text-align:center">${esc(c.ex)}</span>`:"")}
       ${s?`<div class="src"><button class="icon big" id="rClip" aria-label="聽課文原句" style="width:32px;height:32px">${ICON.play}</button><span>${esc(s.t).replace(new RegExp("\\b("+c.w.split(/\s+/)[0].replace(/[^\w'-]/g,"").slice(0,Math.max(4,c.w.length-2))+"\\w*)","i"),"<b>$1</b>")}</span></div>`:""}`
       :`<div style="flex:1"></div><button class="btn block" id="rShow">看答案</button>`}
      </div>
@@ -42,8 +42,8 @@ function cardDetail(c){
   const defTag=c.defSrc?srcTag(c.defSrc):c.src==="ai"?AITAG:DICTTAG;
   return `<div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:6px">
    <span class="small muted">${esc(c.pos?c.pos+(/\.$/.test(c.pos)?"":".")+" ":"")}${c.ipa?"["+esc(c.ipa)+"]":""}${c.tag?` <span class="wbtag">${esc(c.tag)}</span>`:""}</span>
-   <span style="font-size:17px;font-weight:700;color:var(--acc)">${c.zh?esc(c.zh):'<span class="miss-zh">缺中文</span>'} ${srcTag(c.src)}</span>
-   ${c.def&&c.def!==c.ex?`<span style="font-size:13px">${defTag} ${esc(c.def)}</span>`:(cardLooking===c.id?'<span class="small muted">查字典中…</span>':"")}
+   <span style="font-size:calc(17px*var(--fs));font-weight:700;color:var(--acc)">${c.zh?esc(c.zh):'<span class="miss-zh">缺中文</span>'} ${srcTag(c.src)}</span>
+   ${c.def&&c.def!==c.ex?`<span style="font-size:calc(13px*var(--fs))">${defTag} ${esc(c.def)}</span>`:(cardLooking===c.id?'<span class="small muted">查字典中…</span>':"")}
    ${exBlock(l,c)||(c.ex?`<span class="wd-ex">${esc(c.ex)}</span>`:"")}
    ${s?`<div class="src"><button class="icon big" data-clip="${c.id}" aria-label="聽課文原句" style="width:32px;height:32px">${ICON.play}</button><span>${esc(s.t)}</span></div>`:""}
   </div>`;
@@ -54,7 +54,7 @@ function viewCards(filter){if(!FEAT.cards){go("#/");return}
   let open=null;cleanup=()=>stopEngine();
   const draw=()=>{
     const list=cards.filter(c=>filter==="全部"||(filter==="雜誌"?c.kind!=="book":c.book===filter)).sort((a,b)=>(a.due||"0")<(b.due||"0")?-1:1);
-    $("#cl").innerHTML=list.length?list.map(c=>`<div><div class="crow"><div class="t" data-open="${c.id}" style="cursor:pointer" role="button" tabindex="0" aria-expanded="${open===c.id}"><span><span class="en">${esc(c.w)}</span>　<span style="font-size:14px">${c.zh?esc(c.zh):'<span class="miss-zh">缺中文</span>'}</span> ${srcTag(c.src)}</span><span class="small muted">${esc(c.kind==="book"?`${c.book||""}${c.unit?"・"+c.unit:""}`:(c.from||""))}・${nextLabel(c)}</span></div><button class="mini" data-say="${esc(c.w)}" aria-label="播放 ${esc(c.w)}">🔊</button><button class="mini" data-rm="${c.id}">移除</button></div>${open===c.id?cardDetail(c):""}</div>`).join(""):`<div class="empty">${mascot(80,"hi")}還沒有單字卡。在課文裡點單字，或新增書本單字。</div>`;
+    $("#cl").innerHTML=list.length?list.map(c=>`<div><div class="crow"><div class="t" data-open="${c.id}" style="cursor:pointer" role="button" tabindex="0" aria-expanded="${open===c.id}"><span><span class="en">${esc(c.w)}</span>　<span style="font-size:calc(14px*var(--fs))">${c.zh?esc(c.zh):'<span class="miss-zh">缺中文</span>'}</span> ${srcTag(c.src)}</span><span class="small muted">${esc(c.kind==="book"?`${c.book||""}${c.unit?"・"+c.unit:""}`:(c.from||""))}・${nextLabel(c)}</span></div><button class="mini" data-say="${esc(c.w)}" aria-label="播放 ${esc(c.w)}">🔊</button><button class="mini" data-rm="${c.id}">移除</button></div>${open===c.id?cardDetail(c):""}</div>`).join(""):`<div class="empty">${mascot(80,"hi")}還沒有單字卡。在課文裡點單字，或新增書本單字。</div>`;
     $("#ch").textContent=`共 ${cards.length} 張・今天到期 ${dueCards().length} 張`;
   };
   V().innerHTML=`<div class="wrap"><header class="page-h"><h1>我的單字卡</h1><span class="small muted" id="ch"></span></header>
@@ -406,7 +406,7 @@ async function relayOk(u){try{const r=await fetch(u+"/ping");const j=await r.jso
 let relayAsk=null;
 function askRelay(){return relayAsk||(relayAsk=new Promise(res=>{
   const ov=document.createElement("div");ov.className="modal";ov.setAttribute("role","dialog");ov.setAttribute("aria-modal","true");ov.setAttribute("aria-labelledby","mT");
-  ov.innerHTML=`<div class="sheet"><b id="mT" style="font-size:18px">請填一次中繼站網址</b>
+  ov.innerHTML=`<div class="sheet"><b id="mT" style="font-size:calc(18px*var(--fs))">請填一次中繼站網址</b>
    <span class="small muted">雜誌網站不讓其他網站讀取它的網頁和音檔，要透過你自己的中繼站，App 才能自動填標題、對好每句時間、讓例句有聲音。請貼上你在 Cloudflare 架好的中繼站網址，只要填一次，之後會記住。</span>
    <label class="field">中繼站網址<input type="url" id="mRelay" placeholder="https://lemon-ear-relay.你的名稱.workers.dev" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
    <span class="small" id="mMsg"></span>
@@ -535,7 +535,7 @@ function viewAddMag(){
   const now=new Date();const ym=now.getFullYear()+"-"+pad(now.getMonth()+1);
   V().innerHTML=`<div class="wrap" style="max-width:640px">${addHeader("mag")}
    <section class="step"><h2><b>1</b>掃 QR code</h2>
-    <div class="box qrbox"><div class="ic">${ICON.qr}</div><div style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0"><b id="qSt" style="font-size:14px">還沒有音檔</b><span class="small muted" id="qSub">掃雜誌上的 QR code，或貼上網址</span></div></div>
+    <div class="box qrbox"><div class="ic">${ICON.qr}</div><div style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0"><b id="qSt" style="font-size:calc(14px*var(--fs))">還沒有音檔</b><span class="small muted" id="qSub">掃雜誌上的 QR code，或貼上網址</span></div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="qCam">掃描 QR</button><button class="ghost" id="qPic" hidden>從相片讀</button><button class="ghost" id="qFile" hidden>選手機裡的音檔</button><button class="ghost fd" id="qDrv">從 Google Drive 選 ${BTAG}</button></div>
     <div class="box" id="drvBox" hidden style="padding:12px;display:flex;flex-direction:column;gap:8px"><div class="small muted" id="drvPath"></div><div class="list" id="drvList" style="max-height:300px;overflow:auto"></div></div>
     <label class="field">或貼上 QR 網址<input type="url" id="qUrl" placeholder="https://…" autocapitalize="off" autocomplete="off"></label>
@@ -622,7 +622,7 @@ function viewAddMag(){
     $("#drvPath").innerHTML=(drvStack.length>1?'<button class="mini" id="drvUp">← 上一層</button> ':"")+esc(drvStack.map(x=>x.name).join(" / "));
     const up=$("#drvUp");if(up)up.onclick=()=>{drvStack.length=drvStack.length-1;const p=drvStack[drvStack.length-1];drvOpen(p.id,p.name,false)};
     try{const fs=await driveList(id);if(!$("#drvList"))return;
-      $("#drvList").innerHTML=fs.length?fs.map(f=>`<button class="srow" data-gid="${esc(f.id)}" data-gname="${esc(f.name)}" data-gdir="${f.mimeType.endsWith("folder")?1:""}" style="padding:10px 4px"><span class="t"><b style="font-size:14px">${f.mimeType.endsWith("folder")?"📁 ":"🎧 "}${esc(f.name)}</b></span></button>`).join(""):'<span class="small muted">這個資料夾裡沒有音檔</span>';
+      $("#drvList").innerHTML=fs.length?fs.map(f=>`<button class="srow" data-gid="${esc(f.id)}" data-gname="${esc(f.name)}" data-gdir="${f.mimeType.endsWith("folder")?1:""}" style="padding:10px 4px"><span class="t"><b style="font-size:calc(14px*var(--fs))">${f.mimeType.endsWith("folder")?"📁 ":"🎧 "}${esc(f.name)}</b></span></button>`).join(""):'<span class="small muted">這個資料夾裡沒有音檔</span>';
       $$("#drvList [data-gid]").forEach(b=>b.onclick=async()=>{const g=b.dataset.gid,n=b.dataset.gname;if(b.dataset.gdir){drvOpen(g,n);return}
         st.local=null;st.link=null;st.explain="";st.gid=g;setSt("檢查音檔中…",n);const u=driveUrl(g);st.dur=await probe(u,20000);st.audio=st.dur?u:"";
         setSt(st.dur?"已選好 Drive 音檔":"讀不到這個音檔",st.dur?`${n}・${fmt(st.dur)}`:"請確認資料夾分享設成「知道連結的任何人」",!!st.dur);
@@ -650,7 +650,7 @@ function viewAddMag(){
     if(!st.audio){toast("先掃 QR code 或選音檔");return}if(!sents.length){toast("先貼上課文");return}if(!title){toast("請填標題");$("#fTitle").focus();return}
     const btn=$("#fGo");btn.disabled=true;
     const ov=document.createElement("div");ov.className="modal busy";ov.id="busyOv";ov.setAttribute("role","alertdialog");ov.setAttribute("aria-modal","true");ov.setAttribute("aria-live","polite");
-    ov.innerHTML=`<div class="sheet" style="align-items:center;text-align:center;gap:14px">${mascot(72,"listen")}<b style="font-size:19px">正在建立課程</b><div class="busybar"><i></i></div><span id="busyT" style="font-size:14px">準備中…</span><span class="small muted">請停在這個畫面，不要關掉 App、切換頁面或鎖螢幕。</span></div>`;
+    ov.innerHTML=`<div class="sheet" style="align-items:center;text-align:center;gap:14px">${mascot(72,"listen")}<b style="font-size:calc(19px*var(--fs))">正在建立課程</b><div class="busybar"><i></i></div><span id="busyT" style="font-size:calc(14px*var(--fs))">準備中…</span><span class="small muted">請停在這個畫面，不要關掉 App、切換頁面或鎖螢幕。</span></div>`;
     ov.addEventListener("click",e=>e.stopPropagation());document.body.appendChild(ov);
     const msg=t=>{const e=$("#busyT");if(e)e.textContent=t};
     const id="l-"+uid();let audio=st.audio;
@@ -693,7 +693,7 @@ function viewAddBook(){if(!FEAT.cards){go("#/add");return}
     <label class="field">章節<input type="text" id="bUnit" placeholder="例如 Unit 3"></label>
    </div>
    <section class="step"><h2>貼上單字清單</h2><p class="small muted" style="margin:0">一行一個字，後面可以接音標、詞性和中文，例如「negotiate 協商」或「1. trailer ［trela］n. 預告片」。用「原況文字」從書上複製最快，前面的編號會自動去掉。</p>
-    <label class="sr" for="bList">單字清單</label><textarea class="in" id="bList" rows="6" style="font-size:16px;line-height:1.6"></textarea></section>
+    <label class="sr" for="bList">單字清單</label><textarea class="in" id="bList" rows="6" style="font-size:calc(16px*var(--fs));line-height:1.6"></textarea></section>
    <section class="step"><h2 id="bCount">預覽</h2><div class="box prev"><ul id="bPrev"><li class="muted small">貼上單字後會出現在這裡</li></ul></div>
     <span class="small muted">音標和英英解釋由免費線上字典自動補上；缺中文的字可以先空著，之後匯出給 Claude 補齊。</span></section>
    <button class="btn block" id="bGo" style="margin-top:18px">加入單字卡，開始複習</button></div>`;
@@ -701,7 +701,7 @@ function viewAddBook(){if(!FEAT.cards){go("#/add");return}
   const askBook=()=>{const n=(prompt("書名（例如：我的單字書）")||"").trim();if(n){if(!settings.books.includes(n)){settings.books.push(n);saveSettings()}const o=document.createElement("option");o.textContent=n;sel.insertBefore(o,sel.lastElementChild);sel.value=n}else if(sel.options.length>1)sel.selectedIndex=0};
   sel.onchange=()=>{if(sel.value==="__new")askBook()};
   const draw=()=>{if(!$("#bPrev"))return;$("#bCount").textContent=items.length?`預覽・${items.length} 個字`:"預覽";
-    $("#bPrev").innerHTML=items.length?items.map(w=>`<li><span><span class="en" style="font-size:17px;font-weight:600">${esc(w.w)}</span> <span class="small muted">${w.ipa?"["+esc(w.ipa)+"]":""}</span>　${w.zh?esc(w.zh):'<span class="miss-zh">缺中文</span>'}${findCard(w.w)?' <span class="small muted">（已經有這張卡）</span>':""}</span>${w.def?`<span class="small muted">${esc(w.def)}</span>`:w.looking?'<span class="small muted">查字典中…</span>':""}</li>`).join(""):'<li class="muted small">貼上單字後會出現在這裡</li>'};
+    $("#bPrev").innerHTML=items.length?items.map(w=>`<li><span><span class="en" style="font-size:calc(17px*var(--fs));font-weight:600">${esc(w.w)}</span> <span class="small muted">${w.ipa?"["+esc(w.ipa)+"]":""}</span>　${w.zh?esc(w.zh):'<span class="miss-zh">缺中文</span>'}${findCard(w.w)?' <span class="small muted">（已經有這張卡）</span>':""}</span>${w.def?`<span class="small muted">${esc(w.def)}</span>`:w.looking?'<span class="small muted">查字典中…</span>':""}</li>`).join(""):'<li class="muted small">貼上單字後會出現在這裡</li>'};
   $("#bList").oninput=()=>{clearTimeout(timer);timer=setTimeout(async()=>{const my=++gen;items=parseWordLines($("#bList").value,"").map(w=>({...w,looking:true}));draw();
     for(const w of items){if(my!==gen)return;if(!w.zh){const z=await zhDict(w.w);if(my!==gen)return;if(z){w.zh=z.zh;w.zhDict=true;draw()}}const d=await dict(w.w);if(my!==gen)return;w.looking=false;if(d){w.ipa=w.ipa||d.ipa;w.pos=w.pos||d.pos;w.def=d.def;w.ex=d.ex||""}draw()}},600)};
   $("#bGo").onclick=()=>{
@@ -723,7 +723,7 @@ function viewSettings(){
    <div class="sw" role="group" aria-label="介面風格">${Object.entries(THEMES).map(([k,t])=>`<button data-theme="${k}" aria-pressed="${settings.theme===k}" style="background:${t.v[1]};color:${t.v[10]}"><span class="pv" style="background:${t.v[0]}"><i style="background:${t.v[14]}"></i><u style="background:${t.v[4]}"></u></span>${t.name}</button>`).join("")}</div>
    ${FEAT.files?`<h2 class="sec">備份</h2>
    <div class="box list">
-    <a class="srow" href="#/files" style="text-decoration:none;color:inherit"><span class="t"><b>備份全部資料</b><span style="${old?"color:var(--err)":""}">${lessons.length} 課・${lb?`上次備份 ${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><span aria-hidden="true" style="font-size:20px;color:var(--muted)">›</span></a>
+    <a class="srow" href="#/files" style="text-decoration:none;color:inherit"><span class="t"><b>備份全部資料</b><span style="${old?"color:var(--err)":""}">${lessons.length} 課・${lb?`上次備份 ${md(lb.slice(0,10))}${old?"，已超過 7 天":""}`:"還沒備份過"}</span></span><span aria-hidden="true" style="font-size:calc(20px*var(--fs));color:var(--muted)">›</span></a>
    </div>
 `:`   <h2 class="sec">課程</h2>
    <div class="box list">
@@ -738,7 +738,7 @@ function viewSettings(){
    </div>`}
    <details class="box fold" id="magFold"><summary><b>雜誌</b><span class="small muted">課程檔、中繼站、語音辨識</span></summary>
    <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:16px">
-   ${FEAT.files?`<a class="srow" href="#/files" style="text-decoration:none;color:inherit;padding:0"><span class="t"><b>課程檔</b><span>匯入、匯出、刪除課程・${lessons.length} 課</span></span><span aria-hidden="true" style="font-size:20px;color:var(--muted)">›</span></a>`:""}
+   ${FEAT.files?`<a class="srow" href="#/files" style="text-decoration:none;color:inherit;padding:0"><span class="t"><b>課程檔</b><span>匯入、匯出、刪除課程・${lessons.length} 課</span></span><span aria-hidden="true" style="font-size:calc(20px*var(--fs));color:var(--muted)">›</span></a>`:""}
    <div style="display:flex;flex-direction:column;gap:10px"><b>中繼站 <span class="small ${settings.relay?"okc":"muted"}">${settings.relay?"已設定":"未設定"}</span></b>
     <span class="small muted">雜誌網站不讓其他網站讀取它的網頁和音檔。填入你在 Cloudflare 架好的中繼站網址後，掃 QR code 就能自動填標題和日期、找到音檔、對好每句時間，單字的例句也會有聲音。</span>
     <label class="field">中繼站網址<input type="url" id="sRelay" value="${esc(settings.relay||"")}" placeholder="https://lemon-ear-relay.你的名稱.workers.dev" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
@@ -751,7 +751,7 @@ function viewSettings(){
    ${BETA?bkPrivHtml()+bkSettingsHtml():""}
    ${BETA?`<a class="box srow" href="#/locktest" style="text-decoration:none;color:inherit;margin-bottom:10px"><span class="t"><b>鎖螢幕播放測試 ${BTAG}</b><span class="small muted">測試 iPhone 關螢幕後會不會繼續播</span></span><span aria-hidden="true">›</span></a>`:""}
    ${BETA?`<details class="box fold"><summary><b>只在測試站的功能 ${BTAG}</b><span class="small muted">${BETA_ONLY.length} 項</span></summary><ul class="small" style="margin:6px 0 2px;padding-left:20px;line-height:1.7">${BETA_ONLY.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><span class="small muted">說「上正式站」後才會出現在正式站。</span></details>`:""}
-   <p class="note" style="margin-top:20px">Lemon Ear ${BETA?"v1.53.2":"v1.41"}${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
+   <p class="note" style="margin-top:20px">Lemon Ear ${BETA?"v1.53.3":"v1.41"}${BETA?"（測試站）":""}・${lessons.length} 課${FEAT.cards?`・${cards.length} 張單字卡`:""}</p></div>`;
   (async()=>{const el=$("#asrSz"),btn=$("#asrDel");let n=0;
     try{if(await caches.has("transformers-cache")){const c=await caches.open("transformers-cache");for(const r of await c.keys()){const res=await c.match(r);const h=+res.headers.get("content-length");n+=h>0?h:(await res.blob()).size}}}catch(e){}
     if(!el)return;el.textContent=n?`約 ${(n/1048576).toFixed(0)} MB`:"沒有下載";btn.disabled=!n;
@@ -781,7 +781,7 @@ function viewFiles(){
   V().innerHTML=`<div class="wrap" style="max-width:640px"><header class="page-h" style="flex-direction:row;align-items:center;gap:8px"><a class="back" href="#/settings" aria-label="返回設定">${ICON.back}</a><h1 style="flex:1">課程檔案</h1></header>
    <p class="small muted" style="margin:0 2px 4px">匯出時會跳出手機的分享選單，可以存到「檔案」、LINE 或 AirDrop，存哪裡由你選。</p>
    <h2 class="sec">匯入</h2>
-   <div class="box list"><button class="srow" id="fImp"><span class="t"><b>匯入課程檔</b><span>可以一次選很多個，或選整個月的檔。</span></span><span aria-hidden="true" style="font-size:20px;color:var(--muted)">›</span></button></div>
+   <div class="box list"><button class="srow" id="fImp"><span class="t"><b>匯入課程檔</b><span>可以一次選很多個，或選整個月的檔。</span></span><span aria-hidden="true" style="font-size:calc(20px*var(--fs));color:var(--muted)">›</span></button></div>
    <h2 class="sec" style="display:flex;align-items:center"><span style="flex:1">匯出或刪除</span>${lessons.length?`<button class="mini" id="fAll">全選</button>`:""}</h2>
    ${lessons.length?`<div class="box" id="fTree" style="padding:6px 0">${G.map((g,gi)=>`<div class="ft-cat"><label class="ft-row ft-c">${ck(`data-c="${gi}"`,g.cat)}<b>${esc(g.cat)}</b><span class="small muted">${g.months.reduce((n,m)=>n+m.lessons.length,0)} 課</span></label>
       ${g.months.map((m,mi)=>`<div class="ft-m"><div class="ft-row ft-mh">${ck(`data-m="${gi}.${mi}"`,monthName(m.key))}<button class="ft-open" data-open="${gi}.${mi}" aria-expanded="false"><span>📁 ${esc(monthName(m.key))}</span><span class="small muted">${m.lessons.length} 課</span><i aria-hidden="true"></i></button></div>
@@ -875,8 +875,8 @@ render();
 if(settings.welcomed||lessons.length)setTimeout(installTip,400);
 else setTimeout(()=>{
   const ov=document.createElement("div");ov.className="modal";ov.setAttribute("role","dialog");ov.setAttribute("aria-modal","true");ov.setAttribute("aria-labelledby","wT");
-  ov.innerHTML=`<div class="sheet"><div style="display:flex;align-items:center;gap:10px">${mascot(44,"hi")}<b id="wT" style="font-size:19px">歡迎來到 Lemon Ear</b></div>
-   <div style="display:flex;flex-direction:column;gap:10px;font-size:14px;line-height:1.6">
+  ov.innerHTML=`<div class="sheet"><div style="display:flex;align-items:center;gap:10px">${mascot(44,"hi")}<b id="wT" style="font-size:calc(19px*var(--fs))">歡迎來到 Lemon Ear</b></div>
+   <div style="display:flex;flex-direction:column;gap:10px;font-size:calc(14px*var(--fs));line-height:1.6">
     <div><b>新增課程</b><br>按「＋ 新增課程」，掃雜誌上的 QR code 或貼上網址，App 會找到原音。再貼上課文，就會自動對好每一句的時間。</div>
     <div><b>中繼站</b><br>第一次掃 QR code 時，會請你填一次自己的中繼站網址。有了它，App 才能自動填標題、對好每句時間、讓例句有聲音。</div>
     <div><b>設定</b><br>可以換介面顏色、匯入課程檔、備份與還原。課程只存在這台裝置，記得偶爾到設定按「備份」。</div>
@@ -895,9 +895,9 @@ function installTip(){
   const steps=ios?`<ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px"><li>點 Safari 下方的分享按鈕 ${share}（Chrome 在網址列右邊）</li><li>往下滑，選「加入主畫面」</li><li>右上角按「新增」</li></ol>`
     :`<ol style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px"><li>點 Chrome 右上角的 ⋮ 選單</li><li>選「加到主畫面」或「安裝應用程式」</li><li>按「新增」或「安裝」</li></ol>`;
   const ov=document.createElement("div");ov.className="modal";ov.setAttribute("role","dialog");ov.setAttribute("aria-modal","true");ov.setAttribute("aria-labelledby","iT");
-  ov.innerHTML=`<div class="sheet"><div style="display:flex;align-items:center;gap:10px">${mascot(44,"hi")}<b id="iT" style="font-size:19px">把 Lemon Ear 放到手機桌面</b></div>
-   <div style="font-size:14px;line-height:1.6">加到主畫面後，點圖示就能直接打開，畫面比較大，用起來就像一般 App。</div>
-   <div style="font-size:14px;line-height:1.6">${steps}</div>
+  ov.innerHTML=`<div class="sheet"><div style="display:flex;align-items:center;gap:10px">${mascot(44,"hi")}<b id="iT" style="font-size:calc(19px*var(--fs))">把 Lemon Ear 放到手機桌面</b></div>
+   <div style="font-size:calc(14px*var(--fs));line-height:1.6">加到主畫面後，點圖示就能直接打開，畫面比較大，用起來就像一般 App。</div>
+   <div style="font-size:calc(14px*var(--fs));line-height:1.6">${steps}</div>
    <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="iOk">知道了</button></div></div>`;
   document.body.appendChild(ov);
   const done=()=>{settings.a2hsTip=true;saveSettings();ov.remove()};

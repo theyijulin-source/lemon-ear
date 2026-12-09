@@ -110,11 +110,11 @@ function playUrl(u){stopEngine();ex.pause();const err=()=>toast("音檔播不出
 function playEx(l,b){if(b.exAudio)playUrl(b.exAudio);else playSpan(l,b.exS,b.exE)}
 function sayWord(l,word){const w=wbOf(l,word);if(w&&w.wAudio){playUrl(w.wAudio);return}if(w&&w.wS!=null){playSpan(l,w.wS,w.wE);return}say(word)}
 const exBlock=(l,w,label)=>{const wb=wbOf(l,w.w||w.head);if(!w.ex)return "";
-  if(wb&&(wb.exS!=null||wb.exAudio)&&wb.ex===w.ex)return `<div class="src" style="font-size:14px"><button class="icon big" data-exclip="${esc(wb.w)}" aria-label="聽例句原音" style="width:30px;height:30px">${ICON.play}</button><span><span class="small muted" style="font-family:var(--sans)">${label||"例句・原音"}</span><br><i>${esc(w.ex)}</i></span></div>`;
+  if(wb&&(wb.exS!=null||wb.exAudio)&&wb.ex===w.ex)return `<div class="src" style="font-size:calc(14px*var(--fs))"><button class="icon big" data-exclip="${esc(wb.w)}" aria-label="聽例句原音" style="width:30px;height:30px">${ICON.play}</button><span><span class="small muted" style="font-family:var(--sans)">${label||"例句・原音"}</span><br><i>${esc(w.ex)}</i></span></div>`;
   return "";};
 /* Ivy words come with more examples (each with its own audio) and level tags */
 const lvTags=b=>b&&b.levels&&b.levels.length?b.levels.map(x=>`<span class="lvtag">${esc(x)}</span>`).join(""):"";
-const exRow=x=>`<div class="src" style="font-size:14px">${x.audio?`<button class="icon big" data-exurl="${esc(x.audio)}" aria-label="聽例句原音" style="width:30px;height:30px">${ICON.play}</button>`:""}<span><i>${esc(x.en)}</i>${x.zh?`<br><span class="small muted">${esc(x.zh)}</span>`:""}</span></div>`;
+const exRow=x=>`<div class="src" style="font-size:calc(14px*var(--fs))">${x.audio?`<button class="icon big" data-exurl="${esc(x.audio)}" aria-label="聽例句原音" style="width:30px;height:30px">${ICON.play}</button>`:""}<span><i>${esc(x.en)}</i>${x.zh?`<br><span class="small muted">${esc(x.zh)}</span>`:""}</span></div>`;
 function moreEx(l,w,fold){const b=wbOf(l,w.w||w.head);const xs=b&&b.more||[];if(!xs.length)return "";
   const rows=xs.map(exRow).join("");return fold?`<details class="moreex"><summary class="small">還有 ${xs.length} 個例句</summary>${rows}</details>`:rows}
 const levelsOf=w=>{const b=wbOf(L,w.w||w.head);return b&&b.levels?b.levels.slice():[]};
@@ -181,10 +181,10 @@ function tipHtml(w,sentIdx){
   const has=findCard(w.head);
   return `<div class="wd-h"><span class="en">${esc(w.head)}</span><span class="small muted">${esc(w.pos?w.pos+(/\.$/.test(w.pos)||/[^\x00-\x7f]/.test(w.pos)?"":"."):"")} ${w.ipa?"["+esc(w.ipa)+"]":""}</span>${w.wb?'<span class="wbtag">Word Bank</span>':""}${w.src!=="mag"?srcTag(w.src):""}${w.wb?lvTags(wbOf(L,w.head)):""}<button class="icon wd-say" data-say="${esc(w.head)}" aria-label="播放發音">${ICON.spk}</button></div>
   ${w.zh?`<span class="wd-zh">${esc(w.zh)}</span>`:w.ready?"":`<span class="small muted">查字典中…</span>`}
-  ${w.note&&w.note!==w.ex?`<span style="font-size:13px">${w.noteAi&&w.src==="mag"?AITAG+" ":""}${esc(w.note)}</span>`:""}
+  ${w.note&&w.note!==w.ex?`<span style="font-size:calc(13px*var(--fs))">${w.noteAi&&w.src==="mag"?AITAG+" ":""}${esc(w.note)}</span>`:""}
   ${exBlock(L,w)||(w.ex?`<span class="wd-ex">${w.exAi&&w.src==="mag"?AITAG+" ":""}${esc(w.ex)}</span>`:"")}${w.wb?moreEx(L,w,true):""}
   ${!w.zh&&w.ready?`<span class="small muted">還沒有中文，可以先加入，之後匯出給 Claude 補。</span>`:""}
-  ${sentIdx>=0&&L.sentences[sentIdx]?`<div class="src" style="font-size:14px"><button class="icon big" data-tclip aria-label="聽課文原句" style="width:30px;height:30px">${ICON.play}</button><span><span class="small muted" style="font-family:var(--sans)">課文原句</span><br>${esc(L.sentences[sentIdx].t).replace(new RegExp("\\b("+w.surf.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")\\b","i"),"<b>$1</b>")}</span></div>`:""}
+  ${sentIdx>=0&&L.sentences[sentIdx]?`<div class="src" style="font-size:calc(14px*var(--fs))"><button class="icon big" data-tclip aria-label="聽課文原句" style="width:30px;height:30px">${ICON.play}</button><span><span class="small muted" style="font-family:var(--sans)">課文原句</span><br>${esc(L.sentences[sentIdx].t).replace(new RegExp("\\b("+w.surf.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")\\b","i"),"<b>$1</b>")}</span></div>`:""}
   ${has?`<button class="mini" data-rmcard="${has.id}" style="align-self:flex-start">✓ 已在單字卡・移除</button>`:`<button class="btn" data-addcard="${sentIdx}" style="border-radius:10px;margin-top:4px">＋ 加入單字卡</button>`}`;
 }
 function placeTip(el){
@@ -205,10 +205,10 @@ async function showWord(el){
 function noteHtml(n,it,sentIdx){
   const s=L.sentences[sentIdx];
   return `<div class="wd-h"><span class="tptag">${esc(n.title||"重點")}</span>${n.ai?AITAG:""}</div>
-  ${n.head?`<span class="en" style="font-size:18px;font-weight:700">${esc(n.head)}</span>`:""}
-  ${n.zh?`<span style="font-size:14px;line-height:1.6;white-space:pre-line">${esc(n.zh)}</span>`:""}
+  ${n.head?`<span class="en" style="font-size:calc(18px*var(--fs));font-weight:700">${esc(n.head)}</span>`:""}
+  ${n.zh?`<span style="font-size:calc(14px*var(--fs));line-height:1.6;white-space:pre-line">${esc(n.zh)}</span>`:""}
   ${(n.exs&&n.exs.length?n.exs:n.ex?[{en:n.ex}]:[]).map(x=>`<span class="wd-ex">${esc(x.en)}${x.zh?`<br><span class="small muted" style="font-style:normal">${esc(x.zh)}</span>`:""}</span>`).join("")}
-  ${s?`<div class="src" style="font-size:14px"><button class="icon big" data-tclip aria-label="聽課文原句" style="width:30px;height:30px">${ICON.play}</button><span><span class="small muted" style="font-family:var(--sans)">課文原句</span><br>${sentWithTip(s.t,it)}</span></div>`:""}`;
+  ${s?`<div class="src" style="font-size:calc(14px*var(--fs))"><button class="icon big" data-tclip aria-label="聽課文原句" style="width:30px;height:30px">${ICON.play}</button><span><span class="small muted" style="font-family:var(--sans)">課文原句</span><br>${sentWithTip(s.t,it)}</span></div>`:""}`;
 }
 function showTipNote(el){
   hideTip();tipEl=el;const sent=el.closest(".sent");const sentIdx=+(sent?.dataset.i??-1);
@@ -221,7 +221,7 @@ function showTipNote(el){
     const tc=host.querySelector("[data-tclip]");if(tc)tc.onclick=e=>{e.stopPropagation();startAt(sentIdx,true)}}
   else{const wb=L.words[it.i];const s=L.sentences[sentIdx];
     const w={head:wb.w,surf:wb.w,pos:wb.pos,ipa:wb.ipa,zh:wb.zh,note:"",ex:wb.ex||"",wb:false,ready:true,src:wb.ai?"ai":"mag"};
-    host.innerHTML=`<div class="wd-h" style="margin-bottom:-4px"><span class="tptag">${esc(wb.tag||"片語")}</span></div>`+tipHtml(w,-1)+(s?`<div class="src" style="font-size:14px"><button class="icon big" data-tclip aria-label="聽課文原句" style="width:30px;height:30px">${ICON.play}</button><span><span class="small muted" style="font-family:var(--sans)">課文原句</span><br>${sentWithTip(s.t,it)}</span></div>`:"")+look;
+    host.innerHTML=`<div class="wd-h" style="margin-bottom:-4px"><span class="tptag">${esc(wb.tag||"片語")}</span></div>`+tipHtml(w,-1)+(s?`<div class="src" style="font-size:calc(14px*var(--fs))"><button class="icon big" data-tclip aria-label="聽課文原句" style="width:30px;height:30px">${ICON.play}</button><span><span class="small muted" style="font-family:var(--sans)">課文原句</span><br>${sentWithTip(s.t,it)}</span></div>`:"")+look;
     bindTip(host,w,sentIdx);const tc=host.querySelector("[data-tclip]");if(tc)tc.onclick=e=>{e.stopPropagation();startAt(sentIdx,true)}}
   host.querySelector("[data-lookword]").onclick=e=>{e.stopPropagation();$$(".tp.sel").forEach(x=>x.classList.remove("sel"));showWord(el)};
   if(wide)tip.hidden=true;else placeTip(el);
@@ -239,7 +239,7 @@ function bindTip(root,w,sentIdx){
 document.addEventListener("click",e=>{if(tip.hidden)return;if(e.target.closest("#tip")||e.target.closest("[data-g],[data-w]"))return;hideTip()});
 window.addEventListener("scroll",()=>{if(!tip.hidden&&tipEl){const r=tipEl.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)hideTip();else placeTip(tipEl)}},{passive:true});
 function renderAdded(){const el=$("#added");if(!el||!L)return;const cs=cards.filter(c=>c.lessonId===L.id);
-  el.innerHTML=`<span class="small muted">這課加入的單字・${cs.length}</span>`+(cs.length?cs.map(c=>`<span style="font-size:14px"><b class="en" style="font-size:16px">${esc(c.w)}</b>　${esc(c.zh||"")}</span>`).join(""):`<span class="small muted">點課文裡的單字就能加入</span>`)}
+  el.innerHTML=`<span class="small muted">這課加入的單字・${cs.length}</span>`+(cs.length?cs.map(c=>`<span style="font-size:calc(14px*var(--fs))"><b class="en" style="font-size:calc(16px*var(--fs))">${esc(c.w)}</b>　${esc(c.zh||"")}</span>`).join(""):`<span class="small muted">點課文裡的單字就能加入</span>`)}
 
 /* views */
 function lessonHeader(l,tab,extra=""){
@@ -313,17 +313,17 @@ async function viewExplain(ac){
   const words=L.words||[];
   V().innerHTML=`<div class="wrap">${lessonHeader(L,"explain")}
   ${L.explainAudio?`<div class="box player">
-    <div style="display:flex;justify-content:space-between;font-size:12px" class="muted"><span>老師講解・<span id="xDur">--:--</span></span>${p.exPos>5?`<span class="okc">從上次 ${fmt(p.exPos)} 繼續</span>`:""}</div>
+    <div style="display:flex;justify-content:space-between;font-size:calc(12px*var(--fs))" class="muted"><span>老師講解・<span id="xDur">--:--</span></span>${p.exPos>5?`<span class="okc">從上次 ${fmt(p.exPos)} 繼續</span>`:""}</div>
     <div class="track" id="xTrk" style="flex:none;margin:10px 6px"><i></i></div>
-    <div style="display:flex;justify-content:space-between;font-size:11px;font-variant-numeric:tabular-nums" class="muted"><span id="xNow">0:00</span><span id="xAB"></span></div>
+    <div style="display:flex;justify-content:space-between;font-size:calc(11px*var(--fs));font-variant-numeric:tabular-nums" class="muted"><span id="xNow">0:00</span><span id="xAB"></span></div>
     <div class="row"><button class="icon" id="xBack" aria-label="倒退 10 秒">−10</button><button class="icon big" id="xPlay" aria-label="播放">${ICON.play}</button><button class="icon" id="xFwd" aria-label="快轉 10 秒">+10</button>
-    <select id="xRate" aria-label="速度" style="height:38px;border:1px solid var(--line);border-radius:999px;background:var(--paper);font-size:13px;padding:0 8px"><option value="0.9">0.9×</option><option value="1" selected>1.0×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select>
+    <select id="xRate" aria-label="速度" style="height:38px;border:1px solid var(--line);border-radius:999px;background:var(--paper);font-size:calc(13px*var(--fs));padding:0 8px"><option value="0.9">0.9×</option><option value="1" selected>1.0×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option></select>
     <button class="icon" id="xLoop" aria-pressed="${!!settings.exLoop}" aria-label="循環播放講解" title="循環播放／播一次">${settings.exLoop?ICON.rep:ICON.rep1}</button>
     <button class="icon" id="xAb" aria-label="A-B 段落重複" aria-pressed="false">A‑B</button></div>
     <button class="ghost" id="xBm" style="border-style:dashed;border-radius:12px;display:flex;justify-content:center;gap:6px;font-weight:700;color:var(--dark)">${ICON.bm}在這裡加書籤</button>
   </div>
   <h2 class="sec">我的書籤（點時間跳過去）</h2><div class="box list" id="bms"></div>`:`<div class="empty box" style="margin-top:14px">這課沒有講解音檔</div>`}
-  ${(L.notes||[]).length||words.length?`<h2 class="sec">邊聽邊看・今天的重點</h2><div class="box list" id="kws">${(L.notes||[]).map((n,i)=>FEAT.tips?noteRow(n,i):`<div class="kw" style="flex-direction:column;align-items:flex-start;gap:2px"><span class="small muted">${esc(n.title||"重點")}</span><span style="font-size:14px;font-weight:700">${esc(n.zh||"")}</span>${n.ex?`<span class="wd-ex">${esc(n.ex)}</span>`:""}</div>`).join("")}${words.map((w,i)=>kwRow(w,i)).join("")}</div>`:""}
+  ${(L.notes||[]).length||words.length?`<h2 class="sec">邊聽邊看・今天的重點</h2><div class="box list" id="kws">${(L.notes||[]).map((n,i)=>FEAT.tips?noteRow(n,i):`<div class="kw" style="flex-direction:column;align-items:flex-start;gap:2px"><span class="small muted">${esc(n.title||"重點")}</span><span style="font-size:calc(14px*var(--fs));font-weight:700">${esc(n.zh||"")}</span>${n.ex?`<span class="wd-ex">${esc(n.ex)}</span>`:""}</div>`).join("")}${words.map((w,i)=>kwRow(w,i)).join("")}</div>`:""}
   <p class="note" style="margin-top:14px">鎖螢幕也能繼續聽・自動記住聽到哪裡</p></div>`;
   if(!L.explainAudio)return bindKw();
   const src=await audioSrc(L.explainAudio);
@@ -333,7 +333,7 @@ async function viewExplain(ac){
   const paint=()=>{const d=dur();$("#xDur").textContent=d?fmt(d):"--:--";$("#xNow").textContent=fmt(ex.currentTime);if(!$("#xTrk").classList.contains("drag"))paintTrack($("#xTrk"),ex.currentTime,d);
     $("#xPlay").innerHTML=ex.paused?ICON.play:ICON.pause;$("#xAB").textContent=A!=null?`A ${fmt(A)}${B!=null?" → B "+fmt(B):" → 按一下設 B"}`:"";
     const tr=$("#xTrk");$$("u",tr).forEach(u=>u.remove());if(d)p.bm.forEach(b=>{const u=document.createElement("u");u.style.left=(b.t/d*100)+"%";tr.appendChild(u)})};
-  const renderBm=()=>{const el=$("#bms");p.bm.sort((a,b)=>a.t-b.t);el.innerHTML=p.bm.length?p.bm.map((b,i)=>`<div class="bm"><b data-go="${i}">${fmt(b.t)}</b><input data-note="${i}" value="${esc(b.note||"")}" placeholder="寫一句筆記（選填）" aria-label="書籤筆記"><button data-del="${i}" aria-label="刪除書籤">×</button></div>`).join(""):`<div class="bm muted" style="font-size:13px">聽到重點時按「加書籤」</div>`;paint()};
+  const renderBm=()=>{const el=$("#bms");p.bm.sort((a,b)=>a.t-b.t);el.innerHTML=p.bm.length?p.bm.map((b,i)=>`<div class="bm"><b data-go="${i}">${fmt(b.t)}</b><input data-note="${i}" value="${esc(b.note||"")}" placeholder="寫一句筆記（選填）" aria-label="書籤筆記"><button data-del="${i}" aria-label="刪除書籤">×</button></div>`).join(""):`<div class="bm muted" style="font-size:calc(13px*var(--fs))">聽到重點時按「加書籤」</div>`;paint()};
   renderBm();
   ex.addEventListener("timeupdate",()=>{if(B!=null&&A!=null&&ex.currentTime>=B)ex.currentTime=A;p.exPos=ex.currentTime;if(dur()&&ex.currentTime>dur()-5)p.exDone=true;if(Date.now()-lastSave>3000){saveProg();lastSave=Date.now()}paint()},{signal:ac.signal});
   ex.addEventListener("play",()=>{stopEngine();ex.playbackRate=+$("#xRate").value;paint()},{signal:ac.signal});
@@ -356,9 +356,9 @@ async function viewExplain(ac){
 }
 function noteRow(n,i){const it=tipsOf(L).find(x=>x.kind==="note"&&x.i===i);const has=it&&tipSentIdx(L,it)>=0;
   return `<div class="kw" style="flex-direction:column;align-items:flex-start;gap:3px"><span style="display:flex;gap:6px;align-items:center;width:100%"><span class="tptag">${esc(n.title||"重點")}</span>${n.ai?AITAG:""}<span style="flex:1"></span>${has?`<button class="mini" data-tjump="${i}">在課文裡 ▸</button>`:""}</span>
-  ${n.head?`<span class="en" style="font-weight:700">${esc(n.head)}</span>`:""}<span style="font-size:14px;${n.head?"":"font-weight:700;"}white-space:pre-line">${esc(n.zh||"")}</span>
+  ${n.head?`<span class="en" style="font-weight:700">${esc(n.head)}</span>`:""}<span style="font-size:calc(14px*var(--fs));${n.head?"":"font-weight:700;"}white-space:pre-line">${esc(n.zh||"")}</span>
   ${(n.exs&&n.exs.length?n.exs:n.ex?[{en:n.ex}]:[]).map(x=>`<span class="wd-ex">${esc(x.en)}${x.zh?`<br><span class="small muted" style="font-style:normal">${esc(x.zh)}</span>`:""}</span>`).join("")}</div>`}
-function kwRow(w,i){const c=findCard(w.w);return `<div class="kw"><span style="flex:1;min-width:0"><span class="en">${esc(w.w)}</span>　<span style="font-size:13px">${esc(w.zh||"")}</span>${w.ai?" "+AITAG:""}</span>${c?`<span class="small okc">已加入</span>`:`<button class="mini" data-kadd="${i}">＋單字卡</button>`}</div>`}
+function kwRow(w,i){const c=findCard(w.w);return `<div class="kw"><span style="flex:1;min-width:0"><span class="en">${esc(w.w)}</span>　<span style="font-size:calc(13px*var(--fs))">${esc(w.zh||"")}</span>${w.ai?" "+AITAG:""}</span>${c?`<span class="small okc">已加入</span>`:`<button class="mini" data-kadd="${i}">＋單字卡</button>`}</div>`}
 function sentOf(w){let re;try{re=new RegExp(w.match||("\\b"+w.w+"\\b"),"i")}catch(e){return -1}return L.sentences.findIndex(s=>re.test(s.t))}
 function cardFromWord(w){return addCard({w:w.w,pos:w.pos||"",ipa:w.ipa||"",zh:w.zh||"",def:"",ex:w.ex||"",tag:w.tag||"",levels:w.levels||[],src:w.ai?"ai":"mag",kind:"mag",lessonId:L.id,sent:sentOf(w),cat:L.category||"",from:L.title})}
 function bindKw(){const k=$("#kws");if(!k)return;k.onclick=e=>{const j=e.target.closest("[data-tjump]");if(j){sessionStorage.setItem("el.jump",JSON.stringify({id:L.id,kind:"note",i:+j.dataset.tjump}));go(`#/lesson/${encodeURIComponent(L.id)}/listen`);return}const b=e.target.closest("[data-kadd]");if(!b)return;const w=L.words[+b.dataset.kadd];cardFromWord(w);toast(`已加入「${w.w}」`);b.outerHTML=`<span class="small okc">已加入</span>`}}
@@ -371,9 +371,9 @@ function viewWords(ac){
   const draw=()=>{
     $("#wl").innerHTML=ws.length?ws.map((w,i)=>{const c=findCard(w.w);const s=w.src>=0?L.sentences[w.src]:null;
      return `<div class="wcard"><div class="top"><span class="en">${esc(w.w)}</span><span class="small muted">${esc(w.pos||"")} ${w.ipa?"["+esc(w.ipa)+"]":""}</span>${w.tag?`<span class="wbtag">${esc(w.tag)}</span>`:""}${w.own?"":lvTags(w)}</div>
-     <span class="zh" style="font-size:16px;font-weight:700;color:var(--acc)">${w.zh?esc(w.zh):'<span class="miss-zh">缺中文</span>'} ${w.ai?AITAG:w.dict?DICTTAG:""}</span>
+     <span class="zh" style="font-size:calc(16px*var(--fs));font-weight:700;color:var(--acc)">${w.zh?esc(w.zh):'<span class="miss-zh">缺中文</span>'} ${w.ai?AITAG:w.dict?DICTTAG:""}</span>
      ${exBlock(L,w)||(w.ex?`<span class="wd-ex">${esc(w.ex)}</span>`:"")}${w.exZh?`<span class="small muted">${esc(w.exZh)}</span>`:""}${w.own?"":moreEx(L,w)}
-     ${s?`<span class="en" style="font-size:15px;color:var(--muted)">${esc(s.t)}</span>`:""}
+     ${s?`<span class="en" style="font-size:calc(15px*var(--fs));color:var(--muted)">${esc(s.t)}</span>`:""}
      <div class="acts">${s?`<button class="mini" data-clip="${w.src}">▶ 聽課文原句</button>`:""}<button class="mini" data-say="${esc(w.w)}">🔊 單字</button>${c?`<button class="mini" data-rm="${c.id}">✓ 已在單字卡・移除</button>`:`<button class="mini" data-add="${i}" style="background:var(--btn);border-color:var(--btn);color:var(--btntxt);font-weight:700">＋ 加入單字卡</button>`}</div></div>`}).join(""):`<div class="empty">這課還沒有單字。到「聽讀」點課文裡的單字就能加入。</div>`;
   };
   V().innerHTML=`<div class="wrap">${lessonHeader(L,"words")}
@@ -431,7 +431,7 @@ function viewPractice(ac){
     $("#dCk").onclick=()=>{const ref=L.sentences[dIdx].t;const a=norm(ref).split(" "),b=norm($("#dIn").value).split(" ").filter(Boolean);const m=a.length,n=b.length,T=Array.from({length:m+1},()=>new Array(n+1).fill(0));
       for(let i=m-1;i>=0;i--)for(let j=n-1;j>=0;j--)T[i][j]=a[i]===b[j]?T[i+1][j+1]+1:Math.max(T[i+1][j],T[i][j+1]);
       let i=0,j=0;const out=[];while(i<m||j<n){if(i<m&&j<n&&a[i]===b[j]){out.push(`<span class="okw">${esc(a[i])}</span>`);i++;j++}else if(j<n&&(i>=m||T[i][j+1]>=T[i+1][j])){out.push(`<span class="add">${esc(b[j])}</span>`);j++}else{out.push(`<span class="miss">${esc(a[i])}</span>`);i++}}
-      $("#dFb").innerHTML=`<span class="en" style="font-size:17px">${out.join(" ")}</span><br><span class="small muted">原文：${esc(ref)}<br>綠色＝對，刪除線＝漏掉，紅字＝多打或拼錯</span>`}};
+      $("#dFb").innerHTML=`<span class="en" style="font-size:calc(17px*var(--fs))">${out.join(" ")}</span><br><span class="small muted">原文：${esc(ref)}<br>綠色＝對，刪除線＝漏掉，紅字＝多打或拼錯</span>`}};
   drawDict();
 }
 
@@ -467,7 +467,7 @@ function viewEdit(id){
   const row=(s,i)=>{const isT=(s.p??0)<0;const np=!!s._np;
     return `<div class="box" data-si="${i}" style="padding:12px;display:flex;flex-direction:column;gap:8px">
      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b class="small">第 ${i+1} 句${isT?"・標題":""}</b>${!isT&&i>0?`<label class="small" style="display:flex;align-items:center;gap:4px"><input type="checkbox" data-k="np" ${np?"checked":""}>另起一段</label>`:""}<span style="flex:1"></span><button class="icon" data-play aria-label="聽這句" style="width:32px;height:32px">${ICON.play}</button></div>
-     <textarea class="in en" data-k="t" rows="2" style="font-size:16px">${esc(s.t)}</textarea>
+     <textarea class="in en" data-k="t" rows="2" style="font-size:calc(16px*var(--fs))">${esc(s.t)}</textarea>
      <details ${openT===i?"open":""}><summary class="small muted">時間 ${ft(s.s)} – ${ft(s.e)}</summary><div style="display:flex;flex-direction:column;gap:8px;margin-top:6px">
       <span class="small muted">數字是這句在整個音檔裡從第幾秒開始、到第幾秒結束（例如 75.30 就是 1 分 15.3 秒）。</span>
       <div style="display:flex;gap:8px"><label class="field" style="flex:1">開始（秒）<input type="number" step="0.01" inputmode="decimal" data-k="s" value="${n2(s.s)}"></label><label class="field" style="flex:1">結束（秒）<input type="number" step="0.01" inputmode="decimal" data-k="e" value="${n2(s.e)}"></label></div>
@@ -515,7 +515,7 @@ function viewEdit(id){
       $("#eAddW").onclick=()=>{D.words.unshift({w:"",pos:"",ipa:"",zh:"",ex:"",exZh:"",tag:"我加的"});dirty=true;draw();const f=$('[data-wi="0"] [data-k="w"]');if(f)f.focus()};
     }else{
       b.innerHTML=`<div class="warn">${ICON.shield}<span>這裡是整課的原始資料（練習題、註解都在裡面）。改錯格式會存不了，改之前可以先到「設定」匯出備份。</span></div>
-       <textarea class="in" id="eJson" rows="22" spellcheck="false" style="font-family:ui-monospace,Menlo,monospace;font-size:13px"></textarea>
+       <textarea class="in" id="eJson" rows="22" spellcheck="false" style="font-family:ui-monospace,Menlo,monospace;font-size:calc(13px*var(--fs))"></textarea>
        <div style="display:flex;gap:8px;align-items:center"><button class="btn" id="eApply">套用</button><span class="small" id="eJMsg"></span></div>`;
       toP();$("#eJson").value=JSON.stringify(D,null,1);fromP();
       $("#eApply").onclick=()=>{let o;try{o=JSON.parse($("#eJson").value)}catch(e){$("#eJMsg").style.color="var(--err)";$("#eJMsg").textContent="格式有錯："+e.message;return}

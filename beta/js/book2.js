@@ -43,12 +43,12 @@ const BK_ST={new:"未學",learning:"學習中",known:"熟了"};
 function bkStoryHtml(D){if(!D||!D.story)return "";
   const ws=(D.storyWords||[]).slice().sort((a,b)=>b.length-a.length).map(x=>x.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
   const parts=ws.length?D.story.split(new RegExp(`(?<![A-Za-z])(${ws.join("|")})(?![A-Za-z])`,"g")):[D.story];
-  return `<div class="box bkstory"><span class="small muted">Day ${D.day}・${esc(D.title||"")}</span><b style="font-size:17px">${esc(D.storyTitle||"單字小故事")}</b>
+  return `<div class="box bkstory"><span class="small muted">Day ${D.day}・${esc(D.title||"")}</span><b style="font-size:calc(17px*var(--fs))">${esc(D.storyTitle||"單字小故事")}</b>
    <p>${parts.map((p,i)=>i%2?`<span class="bkw bkst en" data-w="${esc(p)}">${esc(p)}</span>`:esc(p)).join("")}</p></div>`}
 function viewStory(s,onGo,back){document.body.classList.add("full");cleanup=()=>{try{hideTip()}catch(e){}};
   const Ds=s.days.map(bkDay).filter(D=>D&&D.story);
   if(!Ds.length){onGo();return}
-  V().innerHTML=`<div class="wrap rv"><div class="topbar"><a class="back" href="${back}" aria-label="結束">${ICON.close}</a><div style="flex:1"><b style="font-size:13px">今天・單字小故事</b></div></div>
+  V().innerHTML=`<div class="wrap rv"><div class="topbar"><a class="back" href="${back}" aria-label="結束">${ICON.close}</a><div style="flex:1"><b style="font-size:calc(13px*var(--fs))">今天・單字小故事</b></div></div>
    <p class="small muted" style="margin:4px 0 10px">先讀一段小故事暖身。<span class="bkst">綠色的字</span>是這個 Day 的單字，點一下可以看意思和聽發音。</p>
    ${Ds.map(bkStoryHtml).join("")}
    <button class="btn block" id="stGo" style="margin:14px 0 30px">開始學新字 ›</button></div>`;

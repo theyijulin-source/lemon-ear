@@ -78,7 +78,7 @@ function brStLine(day,w){const c=bkCardOf(day,w.n);
 function brLearned(day){const D=bkDay(day);return D?D.words.filter(w=>bkCardOf(day,w.n)).length:0}
 function brMainRow(r,showDay){const {day,w}=r;const k=bkEdKey(day,w.n);const open=BR.open===k;const un=bkUnsure(day,w);const c=bkCardOf(day,w.n);
   const head=`<div class="brow ${open?"open":""}" data-k="${k}">
-   <button class="brmain" data-open="${k}" aria-expanded="${open}"><span class="t"><span><b class="en brw">${esc(w.w)}</b> <span class="brpart">${w.part==="56"?"●":"○"}${w.star?" "+"★".repeat(w.star):""}</span>${showDay?` <span class="wbtag">Day ${day}</span>`:""}</span><span class="brzh">${esc(w.pos||"")} ${esc(w.zh)}</span>
+   <button class="brmain" data-open="${k}" aria-expanded="${open}"><span class="t"><span><b class="en brw">${esc(w.w)}</b> <span class="brpart">${w.part==="56"?"●":"○"}${w.star?" "+"★".repeat(w.star):""}</span>${showDay?` <span class="wbtag">Day ${day}</span>`:""}</span><span class="brzh">${esc(w.pos||"")} <span class="zh ${BR.shown.has(k)?"shown":""}" data-zh="${k}">${esc(w.zh)}</span></span>
     <span class="brsl">${brStLine(day,w)}${un.length?`・<span class="brunt">${un[0].includes("原音")?"原音時間待確認":"待確認"}</span>`:""}</span></span></button>
    <button class="brbtn" data-say="${k}" aria-label="播放 ${esc(w.w)}">${ICON.spk}</button>
    ${c?"":`<button class="brbtn" data-add="${k}" aria-label="加入複習">＋</button>`}</div>`;
@@ -150,7 +150,8 @@ function viewBrowseDay(n){cleanup=()=>{brStop()};document.body.classList.remove(
     const chip=(on,attr,l)=>`<button class="chip ${on?"on":""}" ${attr} aria-pressed="${on}">${l}</button>`;
     body=`<div class="chips brchips" role="group" aria-label="篩選">${chip(BR.part==="all"&&!BR.star&&BR.st==="all","data-fall","全部")}${chip(BR.part==="56","data-part=\"56\"","● Part 5/6")}${chip(BR.part==="7","data-part=\"7\"","○ Part 7")}${chip(BR.star,"id=\"brStar\"","★ 常考")}${chip(BR.st==="new","data-st=\"new\"","還沒學")}${chip(BR.st==="learning","data-st=\"learning\"","學習中")}${chip(BR.st==="known","data-st=\"known\"","熟了")}</div>
      ${brUnBar(unN)}${BR.st==="unsure"&&(D.unsure||[]).length?`<div class="brnote" style="margin-bottom:8px"><b>這個 Day 整體</b>${D.unsure.map(x=>`<span>${esc(x)}</span>`).join("")}</div>`:""}
-     <div class="brlist">${rows.length?rows.map(x=>brMainRow(x)).join(""):`<div class="empty small">沒有符合的字</div>`}</div>`}
+     <div class="brhz"><span class="small muted">先想意思，再點模糊的中文看答案</span><button class="chip ${BR.hideZh?"on":""}" id="hz" aria-pressed="${BR.hideZh}">遮住中文</button></div>
+     <div class="brlist ${BR.hideZh?"hidezh":""}">${rows.length?rows.map(x=>brMainRow(x)).join(""):`<div class="empty small">沒有符合的字</div>`}</div>`}
   V().innerHTML=`<div class="wrap" style="max-width:640px">
    <header class="brhead"><a class="back" href="#/browse" aria-label="回選 Day">${ICON.back}</a><div style="flex:1"><h1>Day ${day}・${esc(D.title||"")}</h1><span class="small muted">${D.words.length} 個主題單字・已學 ${brLearned(day)}</span></div><button class="brplay" id="brPlayDay" aria-label="連續播 Day ${day}">${ICON.play}</button></header>
    <div class="brseg" role="tablist">${tabs.map(([v,l])=>`<button role="tab" aria-selected="${BR.tab===v}" class="${BR.tab===v?"on":""}" data-tab="${v}">${esc(l)}</button>`).join("")}</div>

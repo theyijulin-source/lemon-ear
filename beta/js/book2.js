@@ -83,20 +83,12 @@ function brMainRow(r,showDay){const {day,w}=r;const k=bkEdKey(day,w.n);const ope
    <button class="brbtn" data-say="${k}" aria-label="播放 ${esc(w.w)}">${ICON.spk}</button>
    ${c?"":`<button class="brbtn" data-add="${k}" aria-label="加入複習">＋</button>`}</div>`;
   if(!open)return head;
-  if(BR.edit===k)return head+brEditForm(day,w);
   return head+`<div class="brdet">
    ${w.ipa?`<span class="small muted">[${esc(w.ipa)}]${w.ipaUK?`　英 [${esc(w.ipaUK)}]`:""}</span>`:""}
    ${(w.ex||[]).map((x,i)=>`<div class="bkex"><button class="icon" data-ex="${k}:${i}" aria-label="唸例句">${ICON.spk}</button><span><i class="en">${bkWrapEn(x.en)}</i><br><span class="small muted">${esc(x.zh)}</span></span></div>`).join("")}
    ${bkRelHtml(w.rel)}${bkTipHtml(w.tip)}
    ${un.length?`<div class="brnote"><b>待確認</b>${un.map(x=>`<span>${esc(x)}</span>`).join("")}</div>`:""}
-   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="mini" data-edit="${k}">${ICON.edit} 編輯</button>${bkEdited(day,w.n)?`<span class="small muted">已改過</span>`:""}</div></div>`}
-function brEditForm(day,w){const o=w._o||w;const f=(id,lab,v,big)=>`<label class="small">${lab}${big?`<textarea id="${id}" class="inp" rows="3">${esc(v)}</textarea>`:`<input id="${id}" class="inp" value="${esc(v)}">`}</label>`;
-  return `<div class="brdet bredit">
-   ${f("eZh","中文",w.zh)}${f("ePos","詞性",w.pos||"")}${f("eIpa","音標",w.ipa||"")}
-   ${(w.ex||[]).map((x,i)=>f("eEn"+i,`例句 ${i+1}`,x.en,true)+f("eExZh"+i,`例句 ${i+1} 中譯`,x.zh)).join("")}
-   ${f("eTip","出題重點（一行一則）",(w.tip||[]).join("\n"),true)}
-   <span class="small muted">原本：${esc(o.zh)}</span>
-   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="eSave">儲存</button><button class="ghost" id="eCancel">取消</button>${bkEdited(day,w.n)?`<button class="ghost danger" id="eReset">還原原本內容</button>`:""}</div></div>`}
+   </div>`}
 function brFullRow(r,showDay){const {day,i,it}=r;const k=bkEdKey(day,"f"+i);const un=bkFullUnsure(day,i,it);const c=bkCardOf(day,"f"+i);
   return `<div class="brow ${BR.play&&BR.play.cur===k?"on":""}" data-k="${k}">
    <button class="brmain" data-open="${k}"><span class="t"><span><b class="en brw">${esc(it.w)}</b>${showDay?` <span class="wbtag">Day ${day}</span>`:""}</span><span class="brzh">${esc(it.pos)} <span class="zh ${BR.shown.has(k)?"shown":""}" data-zh="${k}">${esc(it.zh)}</span></span>
@@ -156,7 +148,7 @@ function viewBrowseDay(n){cleanup=()=>{brStop()};document.body.classList.remove(
    <header class="brhead"><a class="back" href="#/browse" aria-label="回選 Day">${ICON.back}</a><div style="flex:1"><h1>Day ${day}・${esc(D.title||"")}</h1><span class="small muted">${D.words.length} 個主題單字・已學 ${brLearned(day)}</span></div><button class="brplay" id="brPlayDay" aria-label="連續播 Day ${day}">${ICON.play}</button></header>
    <div class="brseg" role="tablist">${tabs.map(([v,l])=>`<button role="tab" aria-selected="${BR.tab===v}" class="${BR.tab===v?"on":""}" data-tab="${v}">${esc(l)}</button>`).join("")}</div>
    ${body}
-   <p class="note" style="margin:14px 0 30px">${BR.tab==="main"||BR.tab==="full"?"點字可以看例句、出題重點和編輯。＋ 加入複習：今天就會出現在複習裡。":""}</p></div>`;
+   <p class="note" style="margin:14px 0 30px">${BR.tab==="main"||BR.tab==="full"?"點字可以看例句和出題重點。＋ 加入複習：今天就會出現在複習裡。":""}</p></div>`;
   $$("[data-tab]").forEach(b=>b.onclick=()=>{BR.tab=b.dataset.tab;BR.open=null;BR.edit=null;BR.st="all";brStop();viewBrowseDay(day)});
   $("#brPlayDay").onclick=()=>{brStop();const s=bkCur();PL.day=day;PL.scope="day";PL.ver=s.st.ver==="deep"?"deep":"basic";PL.started=false;plLoad(false);go("#/player")};
   const fa=$("[data-fall]");if(fa)fa.onclick=()=>{BR.part="all";BR.star=false;BR.st="all";viewBrowseDay(day)};
@@ -185,21 +177,8 @@ function brBind(){const re=()=>brRedraw();
   $$("[data-add]").forEach(b=>b.onclick=()=>{const {day,w}=wOf(b.dataset.add);const c=bkMakeCard(day,w);c.due=today();saveCards();bkBadge();toast(`已加入複習：${w.w}`);re()});
   $$("[data-fsay]").forEach(b=>b.onclick=()=>{const {day,n}=parse(b.dataset.fsay);const w=bkFullWord(day,+n.slice(1));brStop();bkSay(day,w,true)});
   $$("[data-fadd]").forEach(b=>b.onclick=()=>{const {day,n}=parse(b.dataset.fadd);const c=bkMakeFullCard(day,+n.slice(1));bkBadge();toast(`已加入複習：${c.w}`);re()});
-  $$("[data-edit]").forEach(b=>b.onclick=()=>{BR.edit=b.dataset.edit;re()});
   $$("[data-gplay]").forEach(b=>b.onclick=()=>{const g=b.dataset.gplay;if(BR.play&&BR.play.g===g&&BR.play.day===BR.day){brStop();re();return}brPlayGroup(BR.day,g)});
-  const es=$("#eSave");if(es){const {day,w}=wOf(BR.edit);const o=w._o||w;
-    es.onclick=()=>{const e=Object.assign({},bkEd[BR.edit]||{});const v=id=>$("#"+id).value.trim();
-      const set=(k,val,orig)=>{if(val!==orig)e[k]=val;else delete e[k]};
-      set("zh",v("eZh"),o.zh);set("pos",v("ePos"),o.pos);set("ipa",v("eIpa"),o.ipa||"");
-      const tip=v("eTip").split("\n").map(x=>x.trim()).filter(Boolean);if(tip.join("\n")!==o.tip.join("\n"))e.tip=tip;else delete e.tip;
-      const ex=(w.ex||[]).map((x,i)=>{const en=v("eEn"+i),zh=v("eExZh"+i);const y={};if(en!==o.ex[i].en)y.en=en;if(zh!==o.ex[i].zh)y.zh=zh;return Object.keys(y).length?y:null});
-      if(ex.some(Boolean))e.ex=ex;else delete e.ex;
-      bkSaveEdit(day,w.n,Object.keys(e).length?e:null);
-      const c=bkCardOf(day,w.n);if(c){c.zh=w.zh;c.pos=w.pos;c.ipa=w.ipa||"";c.ex=(w.ex[0]||{}).en||"";saveCards()}
-      BR.edit=null;toast("已儲存（重新下載內容也會保留）");re()};
-    $("#eCancel").onclick=()=>{BR.edit=null;re()};
-    const er=$("#eReset");if(er)er.onclick=()=>{if(!confirm("還原成原本的內容？你改過的地方會清掉。"))return;const e=bkEd[BR.edit];bkSaveEdit(day,w.n,e&&e.ok?{ok:true}:null);
-      const c=bkCardOf(day,w.n);if(c){c.zh=w.zh;c.pos=w.pos;c.ipa=w.ipa||"";saveCards()}BR.edit=null;re()}}}
+}
 function brRedraw(){const y=window.scrollY;const m=location.hash.match(/^#\/browse\/(\d+)/);if(m)viewBrowseDay(m[1]);else viewBrowse();window.scrollTo(0,y)}
 
 /* 聽這一組: one continuous range of the MP3 (US, UK, 中文 for every word), so it keeps going with the screen locked */

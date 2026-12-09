@@ -14,7 +14,7 @@ function bkMeta(){if(!bkBook)return;BK.name=bkBook.title||"";BK.short=bkBook.sho
 /* the book shows only with a token on this phone and a book.json it downloaded (an expired token still counts) */
 const bkOn=()=>BETA&&!!bkToken()&&!!(bkBook&&bkBook.title);
 function bkGate(){const on=bkOn();document.documentElement.classList.toggle("f-book",on);
-  const L="書本分頁（今天的學習、單字小故事、小測、聽全部語音、瀏覽單字和編輯、延伸單字表、雜誌和書本一起複習）";const i=BETA_ONLY.indexOf(L);
+  const L="書本分頁（今天的學習、單字小故事、小測、聽全部語音、瀏覽單字、延伸單字表、雜誌和書本一起複習）";const i=BETA_ONLY.indexOf(L);
   if(on&&i<0)BETA_ONLY.unshift(L);if(!on&&i>=0)BETA_ONLY.splice(i,1);return on}
 const bkDays={};
 function bkDay(n){if(!(n in bkDays)){bkDays[n]=DB.get("bk.day."+n,null);if(typeof bkEdits==="function")bkEdits(bkDays[n])}return bkDays[n]}

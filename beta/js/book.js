@@ -319,7 +319,7 @@ function viewBook(){cleanup=()=>{};
     <div class="bkacts">${T.have?`<button class="ghost block" id="bListen">${ICON.play} 聽全部語音</button>`:""}<a class="ghost block" href="#/browse" id="bBrowse"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2z"/><path d="M22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></svg> 瀏覽單字</a></div>
     <div style="display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between;font-size:calc(13px*var(--fs))"><span>總進度・<a href="#/settings">${esc(bkPlanShort())}</a></span><span class="muted">第 ${bkPlan.step} / ${BK.days} 天・預計 ${md(bkFinishDate())} 讀完</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div>
    </div>
-   <p class="note" style="margin-top:14px">內容更新：${c.lastSync?new Date(c.lastSync).toLocaleString("zh-TW",{hour12:false,month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"—"}・<a href="#" id="bSync">重新檢查</a></p>
+   <p class="note" style="margin-top:14px">內容更新：${c.lastSync?new Date(c.lastSync).toLocaleString("zh-TW",{hour12:false,month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"—"}・<a href="#" id="bSync">檢查新內容</a></p>
   </div>`;
   $("#bBrowse").onclick=()=>{BR.q=""};
   const L1=$("#bListen");if(L1)L1.onclick=()=>{plStartToday();go("#/player")};

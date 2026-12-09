@@ -1,26 +1,16 @@
 "use strict";
-/* ========== 書本: 單字小故事、瀏覽頁、編輯、待確認、延伸單字表 (test site only) ==========
+/* ========== 書本: 單字小故事、瀏覽頁、待確認、延伸單字表 (test site only) ==========
    No book name in this file either: everything shown comes from the private data. */
 
-/* ---------- edits: kept apart from the downloaded Day, so a new download never loses them ---------- */
-let bkEd=DB.get("bk.edit",{});
-const bkEdKey=(day,n)=>day+":"+n;
-function bkEdits(D){if(!D||!D.words)return D;
-  for(const w of D.words){const e=bkEd[bkEdKey(D.day,w.n)];
-    if(!w._o)w._o={zh:w.zh,pos:w.pos,ipa:w.ipa||"",tip:(w.tip||[]).slice(),ex:(w.ex||[]).map(x=>({en:x.en,zh:x.zh}))};
-    const o=w._o;w.zh=o.zh;w.pos=o.pos;w.ipa=o.ipa;w.tip=o.tip.slice();(w.ex||[]).forEach((x,i)=>{x.en=o.ex[i].en;x.zh=o.ex[i].zh});
-    if(!e)continue;
-    for(const k of ["zh","pos","ipa"])if(e[k]!=null)w[k]=e[k];
-    if(e.tip!=null)w.tip=e.tip;
-    if(e.ex)(w.ex||[]).forEach((x,i)=>{const y=e.ex[i];if(y){if(y.en!=null)x.en=y.en;if(y.zh!=null)x.zh=y.zh}})}
-  return D}
-function bkSaveEdit(day,n,e){const k=bkEdKey(day,n);if(e)bkEd[k]=e;else delete bkEd[k];DB.set("bk.edit",bkEd);bkEdits(bkDay(day))}
-const bkEdited=(day,n)=>{const e=bkEd[bkEdKey(day,n)];return !!e&&Object.keys(e).some(k=>k!=="ok")};
+/* key for one word row in the browse page: "day:n" (n is "f3" for the extra word list) */
+const brKey=(day,n)=>day+":"+n;
+/* the in-app edit feature was removed; drop edits a phone may still hold */
+try{localStorage.removeItem(PFX+"bk.edit")}catch(e){}
 /* 待確認: spots marked unsure when the book pages and the MP3 were turned into data */
-function bkUnsure(day,w){if(!BETA)return [];if(bkEd[bkEdKey(day,w.n)]&&bkEd[bkEdKey(day,w.n)].ok)return [];const r=[];
+function bkUnsure(day,w){if(!BETA)return [];const r=[];
   const us=Array.isArray(w.unsure)?w.unsure:w.unsure?[w.unsure]:[];for(const x of us)r.push(String(x));if(w.tNote)r.push("單字的原音時間由程式比對，可能要微調");
   (w.ex||[]).forEach((x,i)=>{if(x.tNote)r.push(`第 ${i+1} 個例句的原音時間由程式比對，可能要微調`)});return r}
-const bkFullUnsure=(day,i,it)=>BETA&&it.tNote&&!(bkEd[bkEdKey(day,"f"+i)]||{}).ok?["原音時間由程式比對，可能要微調"]:[];
+const bkFullUnsure=(day,i,it)=>BETA&&it.tNote?["原音時間由程式比對，可能要微調"]:[];
 
 /* ---------- extra word list (book.json fullName) items ---------- */
 function bkFullItems(day){const D=bkDay(day);if(!D||!D.full||!D.full.groups)return [];let i=0;
@@ -56,7 +46,7 @@ function viewStory(s,onGo,back){document.body.classList.add("full");cleanup=()=>
   $("#stGo").onclick=()=>{try{hideTip()}catch(e){}onGo()}}
 
 /* ---------- 瀏覽頁 (UI 規畫第 9、10 張): #/browse = 選 Day，#/browse/N = 那個 Day ---------- */
-const BR={shown:new Set(),day:0,tab:"main",part:"all",star:false,st:"all",q:"",open:null,edit:null,hideZh:false,play:null,ans:false};
+const BR={shown:new Set(),day:0,tab:"main",part:"all",star:false,st:"all",q:"",open:null,hideZh:false,play:null,ans:false};
 function brDays(){return (bkBook&&bkBook.days||[]).map(x=>x.day).filter(d=>bkDay(d))}
 function brMainRows(day){const D=bkDay(day);if(!D)return [];
   return D.words.filter(w=>{if(BR.part==="56"&&w.part!=="56")return false;if(BR.part==="7"&&w.part!=="7")return false;if(BR.star&&!w.star)return false;
@@ -76,7 +66,7 @@ function brStLine(day,w){const c=bkCardOf(day,w.n);
   if(!s.st.cards.includes(w.part)){const st=bkStages().find(x=>x.cards.includes(w.part));if(st)return `${st.name||"之後"}才學`}
   return "還沒學"}
 function brLearned(day){const D=bkDay(day);return D?D.words.filter(w=>bkCardOf(day,w.n)).length:0}
-function brMainRow(r,showDay){const {day,w}=r;const k=bkEdKey(day,w.n);const open=BR.open===k;const un=bkUnsure(day,w);const c=bkCardOf(day,w.n);
+function brMainRow(r,showDay){const {day,w}=r;const k=brKey(day,w.n);const open=BR.open===k;const un=bkUnsure(day,w);const c=bkCardOf(day,w.n);
   const head=`<div class="brow ${open?"open":""}" data-k="${k}">
    <button class="brmain" data-open="${k}" aria-expanded="${open}"><span class="t"><span><b class="en brw">${esc(w.w)}</b> <span class="brpart">${w.part==="56"?"●":"○"}${w.star?" "+"★".repeat(w.star):""}</span>${showDay?` <span class="wbtag">Day ${day}</span>`:""}</span><span class="brzh">${esc(w.pos||"")} <span class="zh ${BR.shown.has(k)?"shown":""}" data-zh="${k}">${esc(w.zh)}</span></span>
     <span class="brsl">${brStLine(day,w)}${un.length?`・<span class="brunt">${un[0].includes("原音")?"原音時間待確認":"待確認"}</span>`:""}</span></span></button>
@@ -89,7 +79,7 @@ function brMainRow(r,showDay){const {day,w}=r;const k=bkEdKey(day,w.n);const ope
    ${bkRelHtml(w.rel)}${bkTipHtml(w.tip)}
    ${un.length?`<div class="brnote"><b>待確認</b>${un.map(x=>`<span>${esc(x)}</span>`).join("")}</div>`:""}
    </div>`}
-function brFullRow(r,showDay){const {day,i,it}=r;const k=bkEdKey(day,"f"+i);const un=bkFullUnsure(day,i,it);const c=bkCardOf(day,"f"+i);
+function brFullRow(r,showDay){const {day,i,it}=r;const k=brKey(day,"f"+i);const un=bkFullUnsure(day,i,it);const c=bkCardOf(day,"f"+i);
   return `<div class="brow ${BR.play&&BR.play.cur===k?"on":""}" data-k="${k}">
    <button class="brmain" data-open="${k}"><span class="t"><span><b class="en brw">${esc(it.w)}</b>${showDay?` <span class="wbtag">Day ${day}</span>`:""}</span><span class="brzh">${esc(it.pos)} <span class="zh ${BR.shown.has(k)?"shown":""}" data-zh="${k}">${esc(it.zh)}</span></span>
     <span class="brsl">${c?`${(c.step||0)>=3?"熟了":"學習中"}${brDue(c)?"・"+brDue(c):""}`:"還沒學"}${un.length?`・<span class="brunt">原音時間待確認</span>`:""}</span></span></button>
@@ -127,7 +117,7 @@ function viewBrowse(){cleanup=()=>{brStop()};document.body.classList.remove("ful
 /* 第 10 張：一個 Day */
 function viewBrowseDay(n){cleanup=()=>{brStop()};document.body.classList.remove("full");
   const day=+n;const D=bkDay(day);if(!D){go("#/browse");return}
-  if(BR.day!==day){BR.shown.clear();BR.day=day;BR.open=null;BR.edit=null;BR.st="all";BR.part="all";BR.star=false;BR.ans=false}
+  if(BR.day!==day){BR.shown.clear();BR.day=day;BR.open=null;BR.st="all";BR.part="all";BR.star=false;BR.ans=false}
   const tabs=[["story","小故事"],["main","主題單字"],["checkup","Checkup"],["full",BK.fullName.replace(/^多益/,"")]];
   let body="";
   if(BR.tab==="story")body=bkStoryHtml(D)||`<div class="box empty">這個 Day 沒有小故事</div>`;
@@ -149,7 +139,7 @@ function viewBrowseDay(n){cleanup=()=>{brStop()};document.body.classList.remove(
    <div class="brseg" role="tablist">${tabs.map(([v,l])=>`<button role="tab" aria-selected="${BR.tab===v}" class="${BR.tab===v?"on":""}" data-tab="${v}">${esc(l)}</button>`).join("")}</div>
    ${body}
    <p class="note" style="margin:14px 0 30px">${BR.tab==="main"||BR.tab==="full"?"點字可以看例句和出題重點。＋ 加入複習：今天就會出現在複習裡。":""}</p></div>`;
-  $$("[data-tab]").forEach(b=>b.onclick=()=>{BR.tab=b.dataset.tab;BR.open=null;BR.edit=null;BR.st="all";brStop();viewBrowseDay(day)});
+  $$("[data-tab]").forEach(b=>b.onclick=()=>{BR.tab=b.dataset.tab;BR.open=null;BR.st="all";brStop();viewBrowseDay(day)});
   $("#brPlayDay").onclick=()=>{brStop();const s=bkCur();PL.day=day;PL.scope="day";PL.ver=s.st.ver==="deep"?"deep":"basic";PL.started=false;plLoad(false);go("#/player")};
   const fa=$("[data-fall]");if(fa)fa.onclick=()=>{BR.part="all";BR.star=false;BR.st="all";viewBrowseDay(day)};
   $$("[data-part]").forEach(b=>b.onclick=()=>{BR.part=BR.part===b.dataset.part?"all":b.dataset.part;viewBrowseDay(day)});
@@ -170,7 +160,7 @@ function brBind(){const re=()=>brRedraw();
   $$("[data-zh]").forEach(z=>z.addEventListener("click",e=>{if(!BR.hideZh||z.classList.contains("shown"))return;e.stopPropagation();e.preventDefault();z.classList.add("shown");BR.shown.add(z.dataset.zh)},true));
   const parse=k=>{const [d,n]=k.split(":");return {day:+d,n:n[0]==="f"?n:+n}};
   const wOf=k=>{const {day,n}=parse(k);return {day,w:bkDay(day).words.find(x=>x.n===n)}};
-  $$("[data-open]").forEach(b=>b.onclick=()=>{const k=b.dataset.open;BR.open=BR.open===k?null:k;BR.edit=null;re()});
+  $$("[data-open]").forEach(b=>b.onclick=()=>{const k=b.dataset.open;BR.open=BR.open===k?null:k;re()});
   $$("[data-say]").forEach(b=>b.onclick=()=>{const {day,w}=wOf(b.dataset.say);brStop();bkSay(day,w)});
   $$("[data-ex]").forEach(b=>b.onclick=()=>{const [d,n,i]=b.dataset.ex.split(":");const w=bkDay(+d).words.find(x=>x.n===+n);brStop();bkSayEx(+d,w,+i)});
   $$(".bkw").forEach(el=>el.onclick=e=>{e.stopPropagation();bkWordPop(el)});
@@ -189,7 +179,7 @@ function brPlayGroup(day,g){const its=bkFullItems(day).filter(x=>x.g===g);if(!it
   const u=bkUrls[p];if(u){go(u);return}
   toast("下載原音中…");bkUrl(p).then(v=>{if(v)toast("原音準備好了，請再按一次");else toast("沒有網路，原音還沒存到手機")})}
 function brTick(){const P=BR.play;if(!P)return;
-  const t=bkAu.currentTime;const x=P.items.find(x=>t>=x.it.t[0]-0.3&&t<x.it.tZh[1]+0.3);const k=x?bkEdKey(P.day,"f"+x.i):null;
+  const t=bkAu.currentTime;const x=P.items.find(x=>t>=x.it.t[0]-0.3&&t<x.it.tZh[1]+0.3);const k=x?brKey(P.day,"f"+x.i):null;
   if(k!==P.cur){P.cur=k;$$(".brow").forEach(el=>el.classList.toggle("on",el.dataset.k===k));const el=k&&$(`.brow[data-k="${k}"]`);if(el)el.scrollIntoView({block:"center",behavior:"smooth"})}
   if(!bkEnd){brStop();if(location.hash.startsWith("#/browse"))brRedraw()}}
 function brStop(){if(!BR.play)return;clearInterval(BR.play.iv);bkAu.removeEventListener("timeupdate",brTick);BR.play=null;bkStopClip()}

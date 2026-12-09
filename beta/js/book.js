@@ -17,7 +17,7 @@ function bkGate(){const on=bkOn();document.documentElement.classList.toggle("f-b
   const L="書本分頁（今天的學習、單字小故事、小測、聽全部語音、瀏覽單字、延伸單字表、雜誌和書本一起複習）";const i=BETA_ONLY.indexOf(L);
   if(on&&i<0)BETA_ONLY.unshift(L);if(!on&&i>=0)BETA_ONLY.splice(i,1);return on}
 const bkDays={};
-function bkDay(n){if(!(n in bkDays)){bkDays[n]=DB.get("bk.day."+n,null);if(typeof bkEdits==="function")bkEdits(bkDays[n])}return bkDays[n]}
+function bkDay(n){if(!(n in bkDays)){bkDays[n]=DB.get("bk.day."+n,null)}return bkDays[n]}
 let bkPlan=Object.assign({start:null,step:0,last:null,ro:null,plan:null},DB.get("bk.plan",{}));
 const bkSavePlan=()=>DB.set("bk.plan",bkPlan);
 
@@ -81,7 +81,7 @@ function bkSync(force){if(bkSyncing)return bkSyncing;
     const ls=await gh("books");const dir=Array.isArray(ls)&&(ls.find(x=>x.type==="dir")||{}).name;if(!dir)throw new Error("404");
     const b=await gh(`books/${dir}/book.json`);
     for(const x of b.days||[]){const old=bkDay(x.day);if(old&&old._updated===x.updated&&!force)continue;
-      const d=await gh(x.file);d._updated=x.updated;DB.set("bk.day."+x.day,d);bkDays[x.day]=typeof bkEdits==="function"?bkEdits(d):d}
+      const d=await gh(x.file);d._updated=x.updated;DB.set("bk.day."+x.day,d);bkDays[x.day]=d}
     bkBook=b;DB.set("bk.book",b);bkMeta();bkGate();c.lastSync=new Date().toISOString();saveSettings();
     await bkCacheAudio();return true}
   catch(e){toast(ghErr(e));return false}finally{bkSyncing=null}})()}
@@ -326,7 +326,7 @@ function viewBook(){cleanup=()=>{};
   $("#bBrowse").onclick=()=>{BR.q=""};
   const L1=$("#bListen");if(L1)L1.onclick=()=>{plStartToday();go("#/player")};
   $("#bSync").onclick=e=>{e.preventDefault();toast("檢查中…");bkSync(true).then(ok=>{if(ok){toast("已是最新內容");viewBook()}})};
-  bkSync(false).then(ok=>{if(ok&&location.hash==="#/book"&&!$(".bkfresh"))0})}
+  bkSync(false)}
 
 /* ---------- 複習 tab: one queue for magazine and book cards (book cards only while FEAT.magcards is off) ---------- */
 let rvFilter="全部";

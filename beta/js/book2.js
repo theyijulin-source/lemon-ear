@@ -18,7 +18,7 @@ function bkSaveEdit(day,n,e){const k=bkEdKey(day,n);if(e)bkEd[k]=e;else delete b
 const bkEdited=(day,n)=>{const e=bkEd[bkEdKey(day,n)];return !!e&&Object.keys(e).some(k=>k!=="ok")};
 /* 待確認: spots marked unsure when the book pages and the MP3 were turned into data */
 function bkUnsure(day,w){if(bkEd[bkEdKey(day,w.n)]&&bkEd[bkEdKey(day,w.n)].ok)return [];const r=[];
-  if(w.unsure)r.push(String(w.unsure));if(w.tNote)r.push("單字的原音時間由程式比對，可能要微調");
+  const us=Array.isArray(w.unsure)?w.unsure:w.unsure?[w.unsure]:[];for(const x of us)r.push(String(x));if(w.tNote)r.push("單字的原音時間由程式比對，可能要微調");
   (w.ex||[]).forEach((x,i)=>{if(x.tNote)r.push(`第 ${i+1} 個例句的原音時間由程式比對，可能要微調`)});return r}
 const bkFullUnsure=(day,i,it)=>it.tNote&&!(bkEd[bkEdKey(day,"f"+i)]||{}).ok?["原音時間由程式比對，可能要微調"]:[];
 

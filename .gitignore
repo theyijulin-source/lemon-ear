@@ -3,7 +3,6 @@
 !manifest.webmanifest
 !dict/zh/*.json
 *.mp3
-!beta/locktest.mp3
 *.m4a
 *.wav
 *.aac

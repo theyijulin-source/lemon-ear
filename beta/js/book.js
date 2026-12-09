@@ -306,7 +306,7 @@ function viewBook(){cleanup=()=>{};
   const c=bkCfg();const tok=bkToken();const d=new Date();
   const exp=c.tokenExp?daysBetween(today(),c.tokenExp):null;
   const have0=(bkBook&&bkBook.days||[]).map(x=>x.day);const learned0=cards.filter(x=>x.kind==="book").length;
-  const head=`<header class="page-h"><span class="small muted">${d.getMonth()+1} 月 ${d.getDate()} 日・週${WK[d.getDay()]}</span><h1 style="display:flex;align-items:center;gap:8px;font-size:calc(19px*var(--fs))">${esc(BK.name)} ${BTAG}</h1>${bkBook?`<span class="small muted">已有 Day ${have0.length?have0[0]+(have0.length>1?"–"+have0[have0.length-1]:""):"—"}・已學 ${learned0} / ${BK.total} 字</span>`:""}</header>`;
+  const head=`<header class="page-h"><span class="small muted">${d.getMonth()+1} 月 ${d.getDate()} 日・週${WK[d.getDay()]}</span><h1 style="display:flex;align-items:center;gap:8px;font-size:calc(19px*var(--fs))">${esc(BK.name)}</h1>${bkBook?`<span class="small muted">已有 Day ${have0.length?have0[0]+(have0.length>1?"–"+have0[have0.length-1]:""):"—"}・已學 ${learned0} / ${BK.total} 字</span>`:""}</header>`;
   if(!tok){V().innerHTML=`<div class="wrap" style="max-width:640px">${head}<div class="box" style="padding:18px;display:flex;flex-direction:column;gap:10px"><b>先連上你的私人資料</b><span class="small muted">書本內容和原音放在你自己的私人 GitHub repo。到設定頁貼上 token，就會自動下載。</span><a class="btn" href="#/settings" style="align-self:flex-start">去設定</a></div></div>`;return}
   if(!bkBook){V().innerHTML=`<div class="wrap" style="max-width:640px">${head}<div class="box empty">${mascot(80,"listen")}<b style="color:var(--text)">正在下載書本內容…</b></div></div>`;
     bkSync(true).then(ok=>{if(location.hash==="#/book"&&bkBook)viewBook();else if(!ok&&location.hash==="#/book")V().querySelector(".empty b").textContent="下載失敗，請到設定確認 token"});return}
@@ -406,7 +406,7 @@ function viewPlayer(){cleanup=()=>{};bkPrime([PL.day]);
   const len=Math.max(0,PL.b-PL.a);const pos=Math.max(0,Math.min(len,plAu.currentTime-PL.a));
   V().innerHTML=`<div class="wrap" style="max-width:640px">
    <div class="plhead">
-    <header style="display:flex;align-items:center;gap:8px;padding:8px 0 4px"><a class="back" href="#/book" aria-label="回書本">${ICON.back}</a><h1 style="flex:1;font-size:calc(19px*var(--fs));margin:0">聽全部語音 ${BTAG}</h1></header>
+    <header style="display:flex;align-items:center;gap:8px;padding:8px 0 4px"><a class="back" href="#/book" aria-label="回書本">${ICON.back}</a><h1 style="flex:1;font-size:calc(19px*var(--fs));margin:0">聽全部語音</h1></header>
     ${!D?"":`<div class="plopts">${opt("pDay",PL.day,have.map(d=>[d,"Day "+d]),"Day")}${opt("pScope",PL.scope,[["today","今天的範圍"],["day","整個 Day"]],"範圍")}${opt("pVer",PL.ver,[["basic",BK.verBasic.split(" ").pop()],["deep",BK.verDeep.split(" ").pop()+"（含例句）"]],"版本")}${opt("pRate",PL.rate,[[0.8,"0.8x"],[0.9,"0.9x"],[1,"1x"],[1.1,"1.1x"],[1.25,"1.25x"]],"速度")}${opt("pSleep",PL.sleep,[[0,"不定時"],[15,"15 分後停"],[30,"30 分後停"],[60,"60 分後停"]],"睡眠定時")}</div>
     <div class="plrep" role="group" aria-label="重複">${[[1,"播一次"],[2,"重複 2 次"],[0,"一直重複"]].map(([v,l])=>`<button class="chip ${PL.rep===v?"on":""}" data-rep="${v}" aria-pressed="${PL.rep===v}">${l}</button>`).join("")}</div>
     <div class="plbar"><span id="pCur" class="small muted">${fmtS(pos)}</span><input type="range" id="pSeek" min="0" max="${len.toFixed(1)}" step="0.1" value="${pos.toFixed(1)}" aria-label="播放位置"><span class="small muted">${fmtS(len/PL.rate)}</span></div>
@@ -447,7 +447,7 @@ function bkBadge(){const n=bkDueCards().length;$$('[data-nav="review"]').forEach
 
 /* ---------- settings section ---------- */
 function bkPrivHtml(){const c=bkCfg();const t=bkToken();const exp=c.tokenExp?daysBetween(today(),c.tokenExp):null;
-  return `<details class="box fold" id="pvFold"><summary><b>私人資料 ${BTAG}</b><span class="small ${t&&bkBook?"okc":"muted"}">${t&&bkBook?"已連接":"未連接"}</span></summary>
+  return `<details class="box fold" id="pvFold"><summary><b>私人資料</b><span class="small ${t&&bkBook?"okc":"muted"}">${t&&bkBook?"已連接":"未連接"}</span></summary>
   <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:10px">
    <span class="small muted">放在你自己的 GitHub 私人 repo 裡的學習內容。token 只存在這台裝置，不會進備份檔。</span>
    <label class="small">repo<input id="bkRepo" class="inp" value="${esc(c.repo)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
@@ -466,7 +466,7 @@ function bkPrivHtml(){const c=bkCfg();const t=bkToken();const exp=c.tokenExp?day
   </div></details>`}
 function bkSettingsHtml(){if(!bkOn())return "";const c=bkCfg();const t=bkToken();const exp=c.tokenExp?daysBetween(today(),c.tokenExp):null;
   const st=bkPlan.start?`第 ${Math.min(BK.days,bkPlan.step+(bkPlan.last===today()?0:1))} / ${BK.days} 天・預計 ${md(bkFinishDate())} 完成`:"還沒開始";
-  return `<details class="box fold" id="bkFold"><summary><b>書本 - ${esc(BK.name)} ${BTAG}</b><span class="small muted">${st}</span></summary>
+  return `<details class="box fold" id="bkFold"><summary><b>書本 - ${esc(BK.name)}</b><span class="small muted">${st}</span></summary>
   <div style="padding:0 14px 14px;display:flex;flex-direction:column;gap:14px">
    <div><b>進度計畫</b>
     <div class="list" style="margin-top:6px">${BK.plans.map(p=>{const on=p.id===bkPlanObj().id;return `<details class="bkplan"><summary class="srow"><span class="t"><b>${esc(p.name)}</b><span>${esc(p.min||"")}／天・共 ${bkPlanDays(p)} 天</span></span><span class="small ${on?"okc":"muted"}">${on?"✓ 使用中":"可以改用"}</span></summary><div style="padding:0 14px 12px;display:flex;flex-direction:column;gap:8px"><span class="small muted">${esc(p.desc)}</span>${on?"":`<button class="mini" data-plan="${esc(p.id)}" style="align-self:flex-start">改用這個計畫</button>`}</div></details>`}).join("")}</div>

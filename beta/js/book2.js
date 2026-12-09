@@ -105,7 +105,7 @@ function viewBrowse(){cleanup=()=>{brStop()};document.body.classList.remove("ful
       const ts=tests.find(x=>x.after===d);if(ts)g+=`<div class="brtest"><span>${esc(ts.title)}（讀完 Day ${d} 後）</span><span>記錄分數・之後開放</span></div>`}
     body=`<div class="brgrid">${g}</div>`}
   V().innerHTML=`<div class="wrap" style="max-width:640px">
-   <header class="brhead"><a class="back" href="#/book" aria-label="回書本">${ICON.back}</a><h1>書本 ${BTAG}</h1></header>
+   <header class="brhead"><a class="back" href="#/book" aria-label="回書本">${ICON.back}</a><h1>書本</h1></header>
    <span class="small muted">${esc(BK.name)}・已學 ${learned} / ${BK.total}</span>
    <a class="brplan" href="#/settings" id="brPlan"><span>進度計畫</span><span class="muted">${esc(bkPlanShort())}・第 ${Math.min(BK.days,bkPlan.step+(bkPlan.last===today()?0:1))} / ${BK.days} 天 ›</span></a>
    <label class="brsearch">${'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>'}<input id="brQ" type="search" placeholder="搜尋所有 Day 的單字（英文或中文）" value="${esc(BR.q)}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>

@@ -87,8 +87,7 @@ function brMainRow(r,showDay){const {day,w}=r;const k=bkEdKey(day,w.n);const ope
   return head+`<div class="brdet">
    ${w.ipa?`<span class="small muted">[${esc(w.ipa)}]${w.ipaUK?`　英 [${esc(w.ipaUK)}]`:""}</span>`:""}
    ${(w.ex||[]).map((x,i)=>`<div class="bkex"><button class="icon" data-ex="${k}:${i}" aria-label="唸例句">${ICON.spk}</button><span><i class="en">${bkWrapEn(x.en)}</i><br><span class="small muted">${esc(x.zh)}</span></span></div>`).join("")}
-   ${(w.rel||[]).length?`<div class="small muted">${w.rel.map(esc).join("・")}</div>`:""}
-   ${(w.tip||[]).map(t=>`<div class="bktip"><b>出題重點</b> ${esc(t)}</div>`).join("")}
+   ${bkRelHtml(w.rel)}${bkTipHtml(w.tip)}
    ${un.length?`<div class="brnote"><b>待確認</b>${un.map(x=>`<span>${esc(x)}</span>`).join("")}<button class="mini" data-ok="${k}">確認沒問題</button></div>`:""}
    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="mini" data-edit="${k}">${ICON.edit} 編輯</button>${bkEdited(day,w.n)?`<span class="small muted">已改過</span>`:""}</div></div>`}
 function brEditForm(day,w){const o=w._o||w;const f=(id,lab,v,big)=>`<label class="small">${lab}${big?`<textarea id="${id}" class="inp" rows="3">${esc(v)}</textarea>`:`<input id="${id}" class="inp" value="${esc(v)}">`}</label>`;

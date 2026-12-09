@@ -465,3 +465,15 @@ html:not(.f-book) [data-nav="book"]{display:none!important}
 .brck ol{margin:0;padding-left:22px;line-height:1.9}
 .bkbrowse{margin-top:12px;flex-direction:column!important;gap:2px!important;text-decoration:none;border-radius:16px}
 .bkbrowse span{font-size:12px;color:var(--muted)}
+/* 單字卡背面：相關單字一行一個、出題重點分兩行 */
+.bksec{display:flex;flex-direction:column;gap:6px;text-align:left}
+.bksh{font-size:13px;color:var(--dark)}
+.bkrel{display:flex;gap:8px;align-items:baseline;font-size:14px;line-height:1.5}
+.bkrk{flex:none;width:34px;font-size:11px;text-align:center;border-radius:999px;color:var(--dark);background:var(--seg)}
+.bkrk:empty{background:none}
+.bkrk.k反{background:var(--errbg);color:var(--err)}
+.bkrw .en{font-size:16px}
+.bkrw i{color:var(--muted);font-size:13px}
+.bktip{display:flex;flex-direction:column;gap:3px;line-height:1.6}
+.bkth{font-size:14px;color:var(--text)}
+.bktip span{font-size:14px}

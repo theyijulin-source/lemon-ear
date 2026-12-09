@@ -149,10 +149,29 @@ async function bkWordPop(el){const surf=el.dataset.w;const hit=bkFindWord(surf);
   const z=await zhDict(surf).catch(()=>null);if(tipEl!==el)return;
   const d=await dict(surf).catch(()=>null);if(tipEl!==el)return;
   paint(top(z&&z.lemma||surf,`${esc(d&&d.pos||"")} ${d&&d.ipa?"["+esc(d.ipa)+"]":""}`,`<span class="small muted">字典</span>`)+(z?`<span class="wd-zh">${esc(z.zh)}</span>`:`<span class="small muted">字典裡找不到這個字</span>`))}
+/* 相關單字 and 出題重點: one word per line, the pattern of a tip on its own line above its explanation */
+const BK_REL={"派":"衍生","同":"同義","反":"反義"};
+function bkRelHtml(rel){if(!rel||!rel.length)return "";let kind="";
+  const POS="(?:n|v|a|ad|adv|prep|conj|phr|pron)\\.";
+  const rows=rel.map(r=>{let s=String(r).trim();const m=s.match(/^(派|同|反)\s*/);if(m){kind=m[1];s=s.slice(m[0].length)}
+    const ipa=(s.match(/\[[^\]]*\]/g)||[]).join(" ");s=s.replace(/\[[^\]]*\]/g,"").trim();
+    let body;
+    if(new RegExp("^"+POS).test(s)){/* other meanings of the word itself */
+      const parts=s.split(new RegExp("("+POS+"(?:\\s*/\\s*"+POS+")*)")).filter(x=>x.trim());const out=[];
+      for(let i=0;i<parts.length;i++){if(new RegExp("^"+POS).test(parts[i])){out.push(`<i>${esc(parts[i])}</i> <span>${esc((parts[i+1]||"").trim())}</span>`);i++}else out.push(`<span>${esc(parts[i])}</span>`)}
+      return `<div class="bkrel"><span class="bkrk">也可當</span><span class="bkrw">${out.join("<br>")}${ipa?` <span class="muted small">${esc(ipa)}</span>`:""}</span></div>`}
+    const e=s.match(new RegExp("^([A-Za-z][A-Za-z0-9'’ ,()~./…\\-]*?)\\s*(?=("+POS+")|[^\\x00-\\x7F]|$)"));
+    const en=e?e[1].trim():"";let rest=e?s.slice(e[0].length).trim():s;
+    const pm=rest.match(new RegExp("^((?:"+POS+"\\s*(?:/\\s*)?)+)"));const pos=pm?pm[1].trim():"";if(pm)rest=rest.slice(pm[0].length).trim();
+    body=`${en?`<b class="en">${esc(en)}</b> `:""}${pos?`<i>${esc(pos)}</i> `:""}<span>${esc(rest)}</span>${ipa?` <span class="muted small">${esc(ipa)}</span>`:""}`;
+    return `<div class="bkrel"><span class="bkrk ${kind?"k"+kind:""}">${kind?BK_REL[kind]:""}</span><span class="bkrw">${body}</span></div>`});
+  return `<div class="bksec"><b class="bksh">相關單字</b>${rows.join("")}</div>`}
+function bkTipHtml(tips){if(!tips||!tips.length)return "";
+  return `<div class="bksec"><b class="bksh">出題重點</b>${tips.map(t=>{const i=String(t).indexOf("：");const head=i>0&&i<90?t.slice(0,i):"",body=head?t.slice(i+1):t;
+    return `<div class="bktip">${head?`<b class="bkth">${esc(head)}</b>`:""}<span>${esc(body)}</span></div>`}).join("")}</div>`}
 function bkBack(c,w,open){const ex=(w&&w.ex)||[],tips=(w&&w.tip)||[],rel=(w&&w.rel)||[];
   const more=`${ex.map((x,i)=>`<div class="bkex"><button class="icon" data-bkex="${i}" aria-label="唸例句">${ICON.spk}</button><span><i class="en">${bkWrapEn(x.en)}</i><br><span class="small muted">${esc(x.zh)}</span></span></div>`).join("")}
-    ${rel.length?`<div class="small muted">${rel.map(esc).join("・")}</div>`:""}
-    ${tips.map(t=>`<div class="bktip"><b>出題重點</b> ${esc(t)}</div>`).join("")}`;
+    ${bkRelHtml(rel)}${bkTipHtml(tips)}`;
   return `<div style="height:1px;background:var(--line)"></div>
    <span style="font-size:22px;font-weight:700;color:var(--acc);text-align:center">${esc(c.zh||"")}</span>
    ${w?(open?more:`<details class="bkmore"><summary class="small">更多：例句、出題重點</summary>${more}</details>`):""}`}

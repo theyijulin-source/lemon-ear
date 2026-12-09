@@ -316,10 +316,9 @@ function viewBook(){cleanup=()=>{};
     <span class="small muted">${T.ro?"隔了幾天沒讀，今天先只複習":T.have?`${bkSegLabel(s)}・${esc(s.days.map(d=>bkDay(d).title||"").join("、"))}`:`${bkSegLabel(s)} 還沒加入，先只複習`}${behind&&!T.ro?`・<span style="color:var(--err)">落後 ${behind} 天</span>`:""}</span>
     <div class="bknums" style="grid-template-columns:repeat(2,minmax(0,1fr))"><div><b>${T.due}</b><span>複習</span></div><div><b>${T.doneToday?0:T.nw}</b><span>新字</span></div></div>
     ${T.doneToday?`<a class="btn block" href="#/today">看今天的結果</a>`:`<a class="btn block" href="#/today">今天的學習</a>`}
-    ${T.have?`<button class="ghost block" id="bListen">${ICON.play} 聽全部語音</button>`:""}
+    <div class="bkacts">${T.have?`<button class="ghost block" id="bListen">${ICON.play} 聽全部語音</button>`:""}<a class="ghost block" href="#/browse" id="bBrowse"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5h6a4 4 0 0 1 4 4v11a3 3 0 0 0-3-3H2z"/><path d="M22 5h-6a4 4 0 0 0-4 4v11a3 3 0 0 1 3-3h7z"/></svg> 瀏覽單字</a></div>
     <div style="display:flex;flex-direction:column;gap:4px"><div style="display:flex;justify-content:space-between;font-size:calc(13px*var(--fs))"><span>總進度・<a href="#/settings">${esc(bkPlanShort())}</a></span><span class="muted">第 ${bkPlan.step} / ${BK.days} 天・預計 ${md(bkFinishDate())} 讀完</span></div><div class="pbar"><i style="width:${pct}%"></i></div></div>
    </div>
-   <a class="ghost block bkbrowse" href="#/browse" id="bBrowse"><b>瀏覽單字</b><span>選 Day・篩選・搜尋・編輯・${esc(BK.fullName)}</span></a>
    <p class="note" style="margin-top:14px">內容更新：${c.lastSync?new Date(c.lastSync).toLocaleString("zh-TW",{hour12:false,month:"numeric",day:"numeric",hour:"2-digit",minute:"2-digit"}):"—"}・<a href="#" id="bSync">重新檢查</a></p>
   </div>`;
   $("#bBrowse").onclick=()=>{BR.q=""};

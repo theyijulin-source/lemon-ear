@@ -461,8 +461,8 @@ html:not(.f-book) [data-nav="book"]{display:none!important}
 .brunbar{width:100%;border:0;background:var(--errbg);color:var(--err);border-radius:12px;padding:8px 12px;font-size:calc(13px*var(--fs));display:flex;justify-content:space-between;align-items:center;margin:4px 0 10px;min-height:40px;font-family:inherit}
 .brck{padding:14px;display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
 .brck ol{margin:0;padding-left:22px;line-height:1.9}
-.bkbrowse{margin-top:12px;flex-direction:column!important;gap:2px!important;text-decoration:none;border-radius:16px}
-.bkbrowse span{font-size:calc(12px*var(--fs));color:var(--muted)}
+.bkacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}
+.bkacts .ghost{text-decoration:none;margin:0}
 /* 單字卡背面：相關單字一行一個、出題重點分兩行 */
 .bksec{display:flex;flex-direction:column;gap:6px;text-align:left}
 .bksh{font-size:calc(13px*var(--fs));color:var(--dark)}
